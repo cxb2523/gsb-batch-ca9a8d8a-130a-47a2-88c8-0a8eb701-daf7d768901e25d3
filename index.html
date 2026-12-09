@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+
+
+    <meta name="description" content="procedural generated 3d city in 500k"><meta name="keywords" content="webgpu graphics procedural">
+    <meta name="thumbnail" content="https://greggman.github.io/gen-city-auto/thumbnail.jpg">
+
+    <meta property="og:title" content="gen city auto">
+    <meta property="og:type" content="website">
+    <meta property="og:image" content="https://greggman.github.io/gen-city-auto/thumbnail.jpg">
+    <meta property="og:description" content="procedural generated 3d city in 500k">
+    <meta property="og:url" content="https://greggman.github.io/gen-city-auto/">
+
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:site" content="@greggman">
+    <meta name="twitter:creator" content="@greggman">
+    <meta name="twitter:domain" content="greggman.github.io">
+    <meta name="twitter:title" content="gen city auto">
+    <meta name="twitter:url" content="https://greggman.github.io/gen-city-auto/g">
+    <meta name="twitter:description" content="procedural generated 3d city in 500k">
+    <meta name="twitter:image:src" content="https://greggman.github.io/gen-city-auto/thumbnail.jpg">
+
+    <link rel="icon" href="data:," />
+    <title>gen city auto</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <canvas id="view" tabindex="0"></canvas>
+    <div id="loading">
+      <div class="load-main">
+        <div class="load-info">
+          <div class="title">
+            <div>gen&nbsp;&nbsp;</div>
+            <div>&nbsp;&nbsp;city</div>
+            <div>auto</div>
+          </div>
+          <div id="loadcity"></div>
+          <div id="loadmsg">Starting…</div>
+          <div class="bar"><div id="loadbar"></div></div>
+          <div id="loaddetail"></div>
+        </div>
+        <div class="load-map"><canvas id="loadmap"></canvas></div>
+      </div>
+      <div id="loadtip"></div>
+    </div>
+    <div id="hud"></div>
+    <div id="stats"></div>
+    <div id="perf" style="display: none"></div>
+    <div id="mapview" style="display: none"><canvas id="mapcanvas"></canvas></div>
+    <div id="help"></div>
+    <div id="toolbar">
+      <button id="btn-cam" title="Camera (C)">📷</button>
+      <button id="btn-veh" title="Car / helicopter (V)">🚁</button>
+      <button id="btn-map" title="Map">🗺️</button>
+      <button id="btn-menu" title="Settings (M)">⚙</button>
+    </div>
+    <div id="menu" class="hidden"></div>
+    <div id="errors"></div>
+    <script type="module" src="main.js"></script>
+  </body>
+</html>
