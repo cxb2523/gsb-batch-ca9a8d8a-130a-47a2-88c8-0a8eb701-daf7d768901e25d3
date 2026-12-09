@@ -23,10 +23,14 @@ const TARGETS: Record<
   storm: {cloud: 1.0, rain: 1.0, fog: 0.65, wind: 1.6},
 };
 
-/** Clock hours for soaked roads to dry once the rain stops. */
-const DRY_HOURS = 2.5;
-/** Slowest drying in real seconds (when the clock runs slowly or is paused). */
-const DRY_SECONDS = 250;
+/** Real seconds for dry ground to mostly soak under steady rain. */
+const SOAK_SECONDS = 12;
+/** Real seconds for soaked ground to mostly dry once the rain has stopped. */
+const DRY_SECONDS = 30;
+/** Clock hours an active rain state takes to mostly soak the ground. */
+const SOAK_HOURS = 0.25;
+/** Clock hours a soaked surface takes to mostly dry once the rain stops. */
+const DRY_HOURS = 1.0;
 
 export class WeatherSystem {
   kind: WeatherKind = 'sunny';
@@ -43,23 +47,40 @@ export class WeatherSystem {
   private nextFlash = 5;
   private flash = 0;
   private cycleTimer = 0;
+  /**
+   * Bumped whenever the rain phase starts or stops. Renderers use it to drop
+   * temporal histories (TAA, SSR previous-frame colour, cloud accumulation)
+   * so reflections can never linger from the old weather.
+   */
+  weatherRevision = 0;
+  /** Whether the selected weather kind is a rainy one (authoritative phase). */
+  private targetRaining = false;
 
   set(kind: WeatherKind, immediate = false) {
     this.kind = kind;
+    const t = TARGETS[kind];
     if (immediate) {
-      const t = TARGETS[kind];
       this.state.cloud = t.cloud;
       this.state.rain = t.rain;
       this.state.fog = t.fog;
       this.state.wetness = t.rain > 0 ? 0.9 + t.rain * 0.1 : 0;
     }
+    const nowRaining = t.rain > 0;
+    if (nowRaining !== this.targetRaining) {
+      this.targetRaining = nowRaining;
+      this.weatherRevision++;
+    }
+    // A non-immediate set only retargets the smoothed levels; the rain level
+    // ramps over a few frames, matching what is on screen.
   }
 
   /**
    * Advance by `dt` real seconds, `hours` of which passed on the clock (dt x
-   * time speed, plus any skip). Roads dry in DRY_HOURS of clock time once the
-   * rain stops, and never slower than DRY_SECONDS of real time (so they dry
-   * with the clock paused too).
+   * time speed, plus any skip). Wetness mostly builds within SOAK_SECONDS /
+   * SOAK_HOURS while the weather is rainy and mostly clears within
+   * DRY_SECONDS / DRY_HOURS once it stops; real time always applies so the
+   * roads dry with the clock paused too, and a pure clock skip (dt = 0)
+   * still moves wetness by the hours skipped.
    */
   update(dt: number, hours = 0) {
     if (this.cycle) {
@@ -71,6 +92,11 @@ export class WeatherSystem {
           WEATHER_KINDS[
             (i + (this.rng.chance(0.7) ? 1 : 3)) % WEATHER_KINDS.length
           ];
+        const nowRaining = TARGETS[this.kind].rain > 0;
+        if (nowRaining !== this.targetRaining) {
+          this.targetRaining = nowRaining;
+          this.weatherRevision++;
+        }
       }
     }
     const t = TARGETS[this.kind];
@@ -79,15 +105,21 @@ export class WeatherSystem {
     s.cloud = lerp(s.cloud, t.cloud, k);
     s.rain = lerp(s.rain, t.rain, k * 1.5);
     s.fog = lerp(s.fog, t.fog, k);
-    // Wetness: quick to soak, slow to dry.
-    s.wetness =
-      s.rain > 0.05
-        ? Math.min(1, s.wetness + dt * 0.05 * s.rain)
-        : Math.max(
-            0,
-            s.wetness -
-              Math.max(dt / DRY_SECONDS, Math.max(0, hours) / DRY_HOURS),
-          );
+    // Wetness: a frame-rate independent approach toward a rain-dependent
+    // target, driven by the selected weather phase rather than the smoothed
+    // rain level, so a clock-only skip still soaks/dries. Always bounded, so
+    // rapid toggles can neither accumulate wetness nor hold it for minutes.
+    const h = Math.max(0, hours);
+    if (this.targetRaining) {
+      const target = Math.min(1, 0.25 + t.rain);
+      const rate =
+        1 - Math.exp(-dt * (3 / SOAK_SECONDS) - h * (3 / SOAK_HOURS));
+      s.wetness += (target - s.wetness) * rate;
+    } else {
+      const rate = 1 - Math.exp(-dt * (3 / DRY_SECONDS) - h * (3 / DRY_HOURS));
+      s.wetness -= s.wetness * rate;
+      if (s.wetness < 0.001) s.wetness = 0;
+    }
     const w = lerp(Math.hypot(s.wind[0], s.wind[1]), t.wind, k);
     s.wind = [0.94 * w, 0.34 * w];
     // Lightning.

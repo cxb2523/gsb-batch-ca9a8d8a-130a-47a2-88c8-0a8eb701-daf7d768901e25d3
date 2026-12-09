@@ -1580,6 +1580,10 @@ export class Game {
     this.time += dt;
     this.hour = (this.hour + dt * this.timeSpeed + 24) % 24;
     this.weather.update(dt, dt * this.timeSpeed);
+    // A rain start/stop invalidates the renderer's TAA/SSR/cloud histories so
+    // the first frames of the new weather cannot show the old sky's
+    // reflections.
+    this.renderer.setWeatherRevision(this.weather.weatherRevision);
     this.stoppedFor =
       Math.abs(this.player.speed) < 1 ? this.stoppedFor + dt : 0;
     // The asset lab shows its asset alone: no player, traffic, trains,

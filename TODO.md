@@ -392,3 +392,14 @@
     -> drying ran on real time (~250 s from soaked), so with the clock sped up it took many in-game hours.
        It now follows the clock: soaked to dry in 2.5 game hours once the rain stops (T's +1 hour counts),
        never slower than the old 250 s, so roads still dry with the clock paused.
+
+[x] After entering the city in rain and switching back to sunny, the roads stayed wet/glossy for minutes
+    and puddle reflections lingered; rapid sunny/rain toggling could leave reflections of the old sky.
+    -> wetness was a linear accumulate/decay keyed off the smoothed rain level: up to 250 s to dry with
+       the clock at its default speed, and a clock-only skip could not move it. It is now a bounded,
+       frame-rate independent approach toward a rain target (~12 s to soak, ~30 s to dry in real time;
+       0.25 / 1.0 game hours, and T's clock skip applies with dt = 0), so toggles can never leave residue.
+       WeatherSystem.weatherRevision bumps on every rain-phase flip; the renderer restarts its TAA, SSR
+       and cloud history counters (no texture reallocation: GPU memory and frame time stay flat, verified
+       by test/puppeteer/weather.mjs), so the first frames of the new weather cannot blend the old sky.
+

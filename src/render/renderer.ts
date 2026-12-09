@@ -291,6 +291,15 @@ export class Renderer {
   /** Frames rendered into the current cloud textures (their history age). */
   private cloudFrames = 0;
   private frameIndex = 0;
+  /**
+   * Weather revision last applied: when the weather system bumps its
+   * revision (rain starts/stops), the TAA and cloud histories are dropped so
+   * reflections and clouds converge onto the new sky instead of lingering on
+   * the old one.
+   */
+  private weatherRevision = -1;
+  /** How often temporal histories were dropped (tests and diagnostics). */
+  historyResets = 0;
   private prevViewProj = mat4.create();
   private lutsReady = false;
   private noiseReady = false;
@@ -906,6 +915,31 @@ export class Renderer {
     let v = m.get(key);
     if (!v) m.set(key, (v = tex.createView(desc)));
     return v;
+  }
+
+  /**
+   * Drop the temporal histories (TAA colour, SSR previous-frame colour and
+   * cloud accumulation) for the next frame. Cheap: no textures are
+   * reallocated, the frame counters just restart so every temporal pass
+   * ignores its stale input. Used when the weather flips between wet and
+   * dry, where blending the old reflection would visibly lag the new sky.
+   */
+  invalidateHistory() {
+    this.frameIndex = 0;
+    this.cloudFrames = 0;
+    this.historyResets++;
+  }
+
+  /**
+   * Apply a weather revision from the WeatherSystem: invalidates histories
+   * once per revision, so rapid toggles never leave stale reflections behind
+   * and steady weather pays no cost.
+   */
+  setWeatherRevision(rev: number) {
+    if (rev !== this.weatherRevision) {
+      this.weatherRevision = rev;
+      this.invalidateHistory();
+    }
   }
 
   private ubuf(b: GPUBuffer): GPUBufferBinding {
