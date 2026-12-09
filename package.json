@@ -27,7 +27,11 @@
     "desktop": "npm run build && npm run build:electron && electron dist-electron/main.js",
     "desktop:shortcut": "npm run build && npm run build:electron && node scripts/generate-icon.mjs && node scripts/create-shortcut.mjs",
     "lint": "npm --prefix ui run lint",
-    "test": "vitest run src"
+    "test": "node test/run-checks.cjs",
+    "test:node": "node test/run-checks.cjs",
+    "test:browser": "node test/browser-probe.cjs",
+    "test:repo": "vitest run src",
+    "start:game": "node test/serve.cjs"
   },
   "dependencies": {
     "commander": "^12.0.0",

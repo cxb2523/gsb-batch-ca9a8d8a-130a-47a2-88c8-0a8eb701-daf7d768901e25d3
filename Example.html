@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Choppy2D 最小图层示例</title>
+    <style>
+        body { margin: 0; overflow: hidden; background: #0b1220; font-family: "Segoe UI", sans-serif; }
+        canvas { display: block; margin: 0 auto; background: #101a30; }
+        #tip { position: fixed; left: 12px; top: 10px; color: #9fc0ee; font-size: 13px; pointer-events: none; }
+    </style>
+</head>
+<body>
+<div id="tip">Choppy2D 最小示例：方向键移动方块；在控制台执行 <code>engine</code> 查看图层，
+    或 <code>engine.get('Player').pause()</code> 手动暂停。卡顿保护自动恢复。</div>
+<canvas id="c" width="800" height="500"></canvas>
+
+<!-- 修复版引擎：浏览器全局 Choppy / ChScene -->
+<script src="choppy.js"></script>
+<script>
+(function () {
+    var canvas = document.getElementById('c');
+    var ctx = canvas.getContext('2d');
+    var keys = {};
+    window.addEventListener('keydown', function (e) {
+        keys[e.key] = true;
+        if (e.key.indexOf('Arrow') === 0) e.preventDefault();
+    });
+    window.addEventListener('keyup', function (e) { keys[e.key] = false; });
+
+    var engine = new Choppy();
+    window.engine = engine; // 控制台探针
+
+    // 背景层：滚动网格
+    engine.addLayer(function (self, dt) {
+        self.t = (self.t || 0) + dt;
+        ctx.fillStyle = '#101a30';
+        ctx.fillRect(0, 0, 800, 500);
+        var off = (self.t * 30) % 40;
+        ctx.strokeStyle = 'rgba(120,170,255,0.12)';
+        ctx.beginPath();
+        for (var x = -off; x < 800; x += 40) { ctx.moveTo(x, 0); ctx.lineTo(x, 500); }
+        for (var y = -off; y < 500; y += 40) { ctx.moveTo(0, y); ctx.lineTo(800, y); }
+        ctx.stroke();
+    }, 'Background', function (self) { self.t = 0; }, function () {});
+
+    // 玩家层：方向键移动（dt 由引擎按实际帧给出；卡顿帧被保护跳过）
+    engine.addLayer(function (self, dt) {
+        var p = self.player;
+        var dx = (keys.ArrowRight ? 1 : 0) - (keys.ArrowLeft ? 1 : 0);
+        var dy = (keys.ArrowDown ? 1 : 0) - (keys.ArrowUp ? 1 : 0);
+        if (dx && dy) { dx *= Math.SQRT1_2; dy *= Math.SQRT1_2; }
+        p.x = Math.max(20, Math.min(780, p.x + dx * 240 * dt));
+        p.y = Math.max(20, Math.min(480, p.y + dy * 240 * dt));
+        ctx.fillStyle = '#22aabb';
+        ctx.strokeStyle = '#d7fff7';
+        ctx.lineWidth = 2;
+        ctx.fillRect(p.x - 22, p.y - 22, 44, 44);
+        ctx.strokeRect(p.x - 22, p.y - 22, 44, 44);
+    }, 'Player', function (self) { self.player = { x: 400, y: 250 }; }, function () {});
+
+    // 界面层：HUD
+    engine.addLayer(function (self) {
+        var p = engine.get('Player');
+        ctx.fillStyle = 'rgba(0,0,0,0.45)';
+        ctx.fillRect(0, 0, 800, 40);
+        ctx.fillStyle = '#fff';
+        ctx.font = '16px "Segoe UI", sans-serif';
+        ctx.textBaseline = 'middle';
+        var state = p.manualPaused ? '手动暂停' : (p.clampSuspended ? '卡顿保护中' : '运行中');
+        ctx.fillText('Choppy2D 最小示例 — Player: ' + state +
+            ' | updates=' + p.updateCount + ' | lagFrames=' + p.lagFrames +
+            ' | resume=' + p.resumeEvents, 14, 20);
+    }, 'HUD', function () {}, function () {});
+
+    engine.play();
+
+    // 便捷探针：在控制台调用 __lag() 注入 200ms 卡顿
+    window.__lag = function (ms) {
+        var end = performance.now() + (ms || 200);
+        while (performance.now() < end) { }
+        return 'lag injected';
+    };
+})();
+</script>
+</body>
+</html>

@@ -1,3 +1,22 @@
+> ## 🎮 本次任务交付：Choppy2D 图层堆叠 2D 游戏（卡顿自愈 / 手动暂停隔离 / 场景生命周期）
+>
+> 本工作区在当前仓库中新增了与题目（掉帧后的图层停摆与恢复）对应的完整可运行交付：
+> 修复版图层引擎 [`choppy.js`](./choppy.js)、三层游戏页面 [`index.html`](./index.html)
+> （背景层 / 玩家层 / 界面层，方向键移动、分数与状态显示、卡顿注入、场景切换、图层移除）、
+> 最小示例 [`Example.html`](./Example.html)，以及零依赖验收套件 [`test/run-checks.cjs`](./test/run-checks.cjs)
+> （A1–A6，21 项）与真实浏览器 CDP 探针 [`test/browser-probe.cjs`](./test/browser-probe.cjs)。
+>
+> 快速验证：
+>
+> ```bash
+> npm test                         # 确定性套件：21/21 通过（含 200 次卡顿循环、200 图层 <=5ms、内存曲线）
+> BROWSER_CYCLES=200 node test/browser-probe.cjs   # 真实 Chrome 18/18 通过
+> node test/serve.cjs             # 手动打开 http://127.0.0.1:8123/index.html
+> ```
+>
+> 设计细节、缺陷对照与实测数据见 **[`GAME-README.md`](./GAME-README.md)**。
+> 下方为仓库原有项目 RepoRewind 的说明（其源码与工具链保持不变）。
+
 <div align="center">
   <img src="docs/assets/banner_v3.jpg" alt="RepoRewind Banner" width="100%" />
 

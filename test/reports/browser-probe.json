@@ -1,0 +1,143 @@
+{
+  "at": "2026-12-09T05:03:46.984Z",
+  "cycles": 200,
+  "report": {
+    "checks": {
+      "ready": {
+        "hasGame": true,
+        "layerCount": 3,
+        "running": true
+      },
+      "A1": {
+        "movedSinceSpawnPx": 88.01,
+        "xAtHold": 208.01,
+        "xAfter": 208.01,
+        "traceSamples": 46,
+        "maxTraceDelta": 0,
+        "lagFrames": 2,
+        "suspendEvents": 2,
+        "resumeEvents": 2,
+        "manualPaused": false,
+        "active": true,
+        "wallOverlap": null
+      },
+      "A2": {
+        "manualPausedAfterLag": true,
+        "activeWhilePaused": false,
+        "updatesFrozen": true,
+        "xFrozen": true,
+        "upd0": 70,
+        "upd1": 70,
+        "resumedUpdates": true,
+        "resumedMovePx": 99.98
+      },
+      "A3": {
+        "c0": [
+          {
+            "name": "Background",
+            "init": 1,
+            "end": 0
+          },
+          {
+            "name": "Player",
+            "init": 1,
+            "end": 0
+          },
+          {
+            "name": "HUD",
+            "init": 1,
+            "end": 0
+          }
+        ],
+        "c1": [
+          {
+            "name": "Background",
+            "init": 2,
+            "end": 1
+          },
+          {
+            "name": "Player",
+            "init": 2,
+            "end": 1
+          },
+          {
+            "name": "HUD",
+            "init": 2,
+            "end": 1
+          }
+        ],
+        "c2": [
+          {
+            "name": "Background",
+            "init": 3,
+            "end": 2
+          },
+          {
+            "name": "Player",
+            "init": 3,
+            "end": 2
+          },
+          {
+            "name": "HUD",
+            "init": 3,
+            "end": 2
+          }
+        ],
+        "scene": "arena",
+        "worldKind": "arena"
+      },
+      "A4": {
+        "updatesAtRemove": 18,
+        "timersAt": 1,
+        "removedName": "Probe",
+        "destroyed": true,
+        "timersAfter": 0,
+        "endCount": 1,
+        "updatesAfterWait": 18,
+        "frozen": true,
+        "layerCount": 3,
+        "rafPending": 1
+      },
+      "A5": {
+        "cycles": 200,
+        "deterministic": true,
+        "realStalls": 5,
+        "layerCount": 3,
+        "detLagDelta": 200,
+        "detSuspendDelta": 200,
+        "detResumeDelta": 200,
+        "rafPending": 1,
+        "rafScheduled": 320,
+        "rafFired": 318,
+        "rafCancelled": 1,
+        "playerManualPaused": false,
+        "playerActive": true,
+        "engineRunning": true,
+        "mem0": 1287570,
+        "mem1": 1287570,
+        "memRatio": 1
+      },
+      "A6": {
+        "layers": 203,
+        "frames": 300,
+        "avgMs": 0.07,
+        "p95Ms": 0.20000004768371582,
+        "maxMs": 0.40000009536743164,
+        "totalMs": 21.09999990463257
+      }
+    },
+    "pageErrors": [],
+    "raf": {
+      "scheduled": 4,
+      "fired": 3,
+      "pending": 1
+    },
+    "ua": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36",
+    "rafFinal": {
+      "scheduled": 321,
+      "fired": 318,
+      "pending": 1
+    }
+  },
+  "cdpExceptions": []
+}

@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Choppy2D 图层堆叠演示 · 卡顿恢复 / 暂停 / 场景切换</title>
+    <link rel="icon" href="favicon.png" type="image/png">
+    <link rel="stylesheet" href="game/style.css">
+</head>
+<body>
+<div class="page">
+    <header class="app-header">
+        <h1><span class="wave">🌊</span> Choppy2D 图层堆叠小游戏</h1>
+        <span class="sub">背景层 · 玩家层 · 界面层 同帧运行</span>
+        <span class="badge ok">卡顿自愈 · 手动暂停隔离 · 生命周期一次清理</span>
+    </header>
+
+    <div class="stage-shell">
+        <div class="canvas-stack">
+            <canvas id="bg-canvas" width="960" height="600"></canvas>
+            <canvas id="player-canvas" width="960" height="600"></canvas>
+            <canvas id="hud-canvas" width="960" height="600"></canvas>
+        </div>
+    </div>
+
+    <div class="controls">
+        <button class="ctl primary" id="btn-pause-player" type="button">⏸ 暂停玩家层</button>
+        <button class="ctl" id="btn-pause-hud" type="button">⏸ 暂停界面层</button>
+        <button class="ctl danger" id="btn-lag" type="button">💥 注入卡顿 160ms</button>
+        <button class="ctl" id="btn-scene" type="button">🔄 切换到星空场景</button>
+        <button class="ctl" id="btn-probe" type="button">➕ 添加探针图层</button>
+        <button class="ctl" id="btn-perf" type="button">⚡ 200 图层压测</button>
+        <button class="ctl" id="btn-reset" type="button">↺ 重新开始</button>
+    </div>
+
+    <div class="readout" id="readout">初始化中…</div>
+
+    <section class="notes">
+        <h2>操作</h2>
+        方向键 / WASD 移动玩家（金币竞技场有墙体碰撞，不会穿墙）；
+        <code>P</code> 手动暂停/继续玩家层；<code>H</code> 暂停界面层；
+        <code>L</code> 注入一次 &gt;100ms 卡顿；<code>S</code> 切换场景；<code>R</code> 重置。
+        <h2>自动化验收</h2>
+        零依赖确定性套件：<code>node test/run-checks.cjs</code>（覆盖 A1–A6，含 200 次卡顿循环与 200 图层耗时）。
+        真实浏览器注入：<code>node test/browser-probe.cjs</code>（自动拉起本机 Edge/Chrome，CDP 注入卡顿并核对计数）。
+        页面暴露 <code>window.__GAME__</code> 探针 API（<code>injectLag / switchScene / addProbeLayer / stats / measureUpdateMs</code>）。
+    </section>
+</div>
+
+<script src="choppy.js"></script>
+<script src="game/game.js"></script>
+<script src="game/main.js"></script>
+</body>
+</html>
