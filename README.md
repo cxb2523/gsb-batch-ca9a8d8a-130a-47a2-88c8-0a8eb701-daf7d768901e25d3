@@ -26,6 +26,28 @@ Also works with the retail DOOM WAD—no support for DOOM 2 (yet).
 
 W, A, S, D for movement, and the left and right arrow keys for rotation.
 
+Press **N** while playing to switch to the next city (E1M1 → E1M2 → … → E1M8 →
+E1M1). A loading overlay stays up until the new world has fully spawned and
+rendered its first frame; input is locked for the whole switch so no
+intermediate state is reachable. See
+[docs/level-switch-architecture.md](docs/level-switch-architecture.md) for the
+design and [docs/smoke-checklist.md](docs/smoke-checklist.md) for manual checks.
+
+## Tests
+
+A zero-dependency Node harness (no WAD or browser required; a minimal DOM/canvas
+stub is loaded in a VM) covers the level-switch lifecycle:
+
+```
+npm test
+```
+
+It asserts atomic world replacement, old-world cleanup/unlinking, camera subject
+validation, input locking and loading-indicator timing, failed-build recovery,
+bounded frame samples, and the ≤20% frame-time regression budget across five
+repeated switches.
+
+
 ## How to play
 
 1. Click Choose File

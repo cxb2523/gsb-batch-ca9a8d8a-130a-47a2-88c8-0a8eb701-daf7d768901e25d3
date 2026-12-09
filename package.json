@@ -1,0 +1,9 @@
+{
+  "name": "doom-js",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Playable vertical slice: rendering, sprite system, and level loading.",
+  "scripts": {
+    "test": "node test/level-switch.test.js"
+  }
+}

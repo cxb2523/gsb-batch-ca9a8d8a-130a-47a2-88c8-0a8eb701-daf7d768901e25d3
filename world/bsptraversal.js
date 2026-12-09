@@ -9,6 +9,15 @@ class BSPTraversal {
   }
 
   traverseBSP(nodeID) {
+    // Never run a traversal without a camera subject that belongs to the
+    // published world. After a level switch the subject is repointed
+    // atomically before the first frame, so this only guards against draws
+    // attempted during teardown or with a removed subject.
+    const player = gameEngine.player;
+    if (!player || !gameEngine.isEntityCurrent(player)) {
+      return;
+    }
+
     // check for is this node a leaf node.
 
     if (this.isSubsector(nodeID)) {

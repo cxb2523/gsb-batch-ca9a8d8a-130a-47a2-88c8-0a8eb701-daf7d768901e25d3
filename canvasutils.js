@@ -49,6 +49,23 @@ const NOSECTOR = 8;
 let floorPlane;
 let ceilingPlane;
 
+/**
+ * Reset every frame-scoped global used by the BSP/sprite renderer.
+ *
+ * These variables are implicitly rebuilt on every frame, but a level switch
+ * can happen between frames and must not leave values from the previous world
+ * visible to the first frame of the new world. Calling this during teardown
+ * guarantees a clean slate regardless of which frame a switch occurs on.
+ */
+function resetFrameRenderState() {
+  vissprites = [];
+  validCount = 0;
+  traverseCount = 0;
+  traverseBSP = undefined;
+  floorPlane = undefined;
+  ceilingPlane = undefined;
+}
+
 function calculateScale2D(maxX, minX, maxY, minY) {
   const scaleX =
     (this.canvasWidth - this.marginsPerSide * this.margin) / (maxX - minX);

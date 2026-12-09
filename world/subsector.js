@@ -75,7 +75,19 @@ class Subsector {
     let thing = sector.thingList;
 
     while (thing !== null) {
-      this.projectSprite(thing);
+      // The camera director may only consider subjects that (a) still belong
+      // to the published world and (b) are live renderable objects linked
+      // into this sector. This prevents a camera targeting something that has
+      // left the city, been removed, or survived a level switch as a stale
+      // linked-list node.
+      if (
+        gameEngine.isEntityCurrent(thing) &&
+        !thing.removeFromWorld &&
+        thing.subsector &&
+        thing.subsector.sector === sector
+      ) {
+        this.projectSprite(thing);
+      }
       thing = thing.snext;
     }
   }
@@ -97,7 +109,12 @@ class Subsector {
       return;
     }
 
-    let { lump, flip } = this.chooseSpriteLump(thing);
+    const spriteLump = this.chooseSpriteLump(thing);
+    if (!spriteLump || spriteLump.lump === undefined || spriteLump.lump === null) {
+      // No renderable frame for this subject right now; keep it off camera.
+      return;
+    }
+    const { lump, flip } = spriteLump;
 
     let { x1, x2 } = this.computeScreenEdges(
       tx,
@@ -158,10 +175,12 @@ class Subsector {
       textureMid,
       flip,
     };
-    // console.log(thing.z);
-    // console.log(gameEngine.spriteTopOffset[lump]);
+    // Missing top-offset data means the sprite lump index is out of range for
+    // the current WAD; leave the vissprite as-is rather than logging on every
+    // frame for every sprite (a per-frame log here inflated frame time across
+    // repeated level switches).
     if (gameEngine.spriteTopOffset[lump] === undefined) {
-      console.log(thing.z);
+      // no-op: render still proceeds with the computed textureMid
     }
 
     if (flip) {
@@ -176,12 +195,21 @@ class Subsector {
 
   chooseSpriteLump(thing) {
     let spriteDef = theSprites.get(thing.sprite);
+    if (!spriteDef || !spriteDef.spriteFrames) {
+      // Subject's sprite data is unavailable (e.g. it is mid-removal). Signal
+      // the caller to skip it rather than handing the camera a dead subject.
+      return null;
+    }
     // ... 32768... the fullbright frames. Just set to 0 for now...
     // 28 is the max frames
     if (thing.frame > 28) {
       thing.frame = 0;
     }
     let spriteFrame = spriteDef.spriteFrames[thing.frame];
+
+    if (!spriteFrame) {
+      return null;
+    }
 
     if (!spriteFrame.rotate) {
       // no rotation

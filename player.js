@@ -35,6 +35,10 @@ class Player {
     this.zVel = 0;
 
     this.door = null;
+
+    // Tagged with the world epoch by GameEngine.addEntity so stale players
+    // from a previous city are never updated or rendered.
+    this.worldEpoch = undefined;
   }
 
   /**
@@ -99,6 +103,17 @@ class Player {
    * Method to update the state of the player for each frame.
    */
   update() {
+    // Defensive: a player from a torn-down world must never read input or run
+    // movement, even if a stale reference reached the update loop.
+    if (!gameEngine.isEntityCurrent(this)) {
+      return;
+    }
+    // While a city switch is in progress the world is non-interactive; the
+    // engine freezes updates, and this keeps any direct invocation safe too.
+    if (gameEngine.transition && gameEngine.transition.inputLocked()) {
+      return;
+    }
+
     // console.log("x: " + this.x);
     // console.log("y ;" + this.y);
     // console.log("angle: " + this.direction.angle);
@@ -127,12 +142,16 @@ class Player {
     if (this.door) {
       // console.log(door.leftSidedef.sector, door.rightSidedef.sector);
 
-      if (
-        this.door.leftSidedef.sector.ceilingHeight <=
-        this.door.rightSidedef.sector.ceilingHeight
-      ) {
-        this.door.leftSidedef.sector.ceilingHeight +=
-          128 * gameEngine.clockTick;
+      // Only operate on doors that still belong to the current world. A door
+      // captured before a level switch references disposed geometry.
+      const leftSector = this.door.leftSidedef && this.door.leftSidedef.sector;
+      const rightSector =
+        this.door.rightSidedef && this.door.rightSidedef.sector;
+
+      if (!leftSector || !rightSector) {
+        this.door = null;
+      } else if (leftSector.ceilingHeight <= rightSector.ceilingHeight) {
+        leftSector.ceilingHeight += 128 * gameEngine.clockTick;
       }
       // door.leftSidedef.sector.ceilingHeight =
       //   door.rightSidedef.sector.ceilingHeight;

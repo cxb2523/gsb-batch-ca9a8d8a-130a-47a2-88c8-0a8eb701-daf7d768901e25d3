@@ -75,7 +75,72 @@ class LevelManager {
     }
   }
 
+  /**
+   * Release every reference this manager holds into level-specific geometry
+   * and render scratch structures. Shared, WAD-wide assets (texture/flat
+   * managers) are intentionally left untouched: they are cached once for the
+   * whole session and reused by every city.
+   *
+   * Called during a level switch so a previous world can be garbage
+   * collected instead of being retained across rounds.
+   */
+  dispose() {
+    if (this.bspTraversal) {
+      this.bspTraversal.things = null;
+      this.bspTraversal.nodes = null;
+      this.bspTraversal.subsector = null;
+    }
+
+    if (this.subsector) {
+      this.subsector.segs = null;
+      this.subsector.vertices = null;
+      this.subsector.wallRenderer = null;
+      this.subsector.linkedSubsectors = null;
+      this.subsector.subsectors = null;
+    }
+
+    // Sector thing lists are the intrusive linked list joining MapObjects to
+    // geometry. Drop them so entities and sectors can be collected together.
+    if (this.linkedSubsectors) {
+      for (const linked of this.linkedSubsectors) {
+        if (linked && linked.sector) {
+          linked.sector.thingList = null;
+          linked.sector.validCount = 0;
+        }
+      }
+    }
+
+    if (this.wallRenderer) {
+      this.wallRenderer.visplanes = [];
+      this.wallRenderer.drawSegments = [];
+      this.wallRenderer.masked = [];
+      this.wallRenderer.solidsegs = [];
+    }
+
+    this.linkedSubsectors = null;
+    this.bspTraversal = null;
+    this.subsector = null;
+    this.wallRenderer = null;
+    this.solidSegsManager = null;
+    this.visplanes = null;
+    this.segs = null;
+    this.subsectors = null;
+    this.linedefs = null;
+    this.vertices = null;
+    this.nodes = null;
+    this.things = null;
+    this.yslope = null;
+  }
+
   draw() {
+    // The camera director needs a live subject that belongs to this world.
+    // Without one (before the first level, or mid-teardown) render nothing
+    // rather than framing an empty or stale scene.
+    const player = gameEngine.player;
+    if (!player || !gameEngine.isEntityCurrent(player) || !this.bspTraversal) {
+      return;
+    }
+
     validCount++;
 
     vissprites = [];
@@ -678,10 +743,8 @@ class LevelManager {
       textureMid = textureMid - gameEngine.player.height;
     }
     textureMid += currentLine.sidedef.yOffset;
-    console.log(`Segment X1=${x1}, X2=${x2}, Texture=${textureName}`);
-    // console.log(textureName);
+    // console.log(`Segment X1=${x1}, X2=${x2}, Texture=${textureName}`);
     for (let x = r1; x <= r2; x++) {
-      console.log(`Segment rx=${x}, r2=${r2}, Texture=${textureName}`);
       // let spritetopscreen = HALFHEIGHT - spriteYScale * textureMid;
       // let inverseScale = 1.0 / spriteYScale;
 
@@ -776,19 +839,21 @@ class LevelManager {
     return subsector;
   }
 
+  /**
+   * Spawn every THINGS lump entry for this level. Player starts (types 1-4)
+   * are handled by the engine itself, so only world objects are created here.
+   * @returns {Array<MapObject>} the freshly spawned, current-world entities.
+   */
   loadThings() {
-    let mapThing;
-    let spawnThing;
+    const spawned = [];
     for (let i = 0; i < this.things.length; i++) {
-      mapThing = this.things[i];
-      if (mapThing.type === 81) {
-        console.log("why?");
+      const mapThing = this.things[i];
+      const spawnThing = this.spawnMapThing(mapThing);
+      if (spawnThing) {
+        spawned.push(spawnThing);
       }
-
-      spawnThing = mapThing;
-
-      this.spawnMapThing(spawnThing);
     }
+    return spawned;
   }
 
   spawnMapThing(mapThing) {
@@ -799,11 +864,11 @@ class LevelManager {
 
     if (mapThing.type <= 4) {
       this.spawnPlayer(mapThing);
-      return;
+      return null;
     }
 
     if (mapThing.type === 11) {
-      return;
+      return null;
     }
 
     // some definitions were never filled and were just like {}
@@ -825,7 +890,12 @@ class LevelManager {
     }
 
     if (!found) {
-      console.error("NOT FOUND");
+      // Unknown thing type: skip it instead of indexing undefined and
+      // poisoning the spawn loop for every following thing.
+      console.warn(
+        `LevelManager.spawnMapThing: no definition for thing type ${mapThing.type}; skipping`,
+      );
+      return null;
     }
 
     x = mapThing.xPosition;
@@ -841,12 +911,13 @@ class LevelManager {
 
     mapObject.angle = Math.floor((mapThing.direction / 45) * 45);
 
-    gameEngine.addEntity(mapObject);
+    return mapObject;
   }
 
   spawnPlayer(mapThing) {
-    console.log(mapThing + "player: do nothing");
-    return;
+    // Player starts are consumed by GameEngine when positioning the camera
+    // subject; nothing to spawn here.
+    return null;
   }
 
   spawnMapObject(x, y, z, type) {

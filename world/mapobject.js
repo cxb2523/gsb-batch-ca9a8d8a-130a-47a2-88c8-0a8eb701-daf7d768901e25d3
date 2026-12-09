@@ -3,6 +3,9 @@ class MapObject {
     Object.assign(this, { x, y, z, type, levelManager });
 
     let info = gameEngine.infoDefinitions[type];
+    if (!info) {
+      throw new Error(`MapObject: unknown thing type "${type}"`);
+    }
 
     this.radius = info.radius;
     this.height = info.height;
@@ -33,6 +36,11 @@ class MapObject {
     }
 
     this.ticTimer = 0;
+
+    // Intrusive sector linked-list pointers. Maintained while the object is
+    // in the world and cleared on removal/teardown.
+    this.sprev = this.sprev || null;
+    this.snext = this.snext || null;
   }
 
   findState(stateName) {
@@ -43,7 +51,33 @@ class MapObject {
       }
     }
   }
+
+  /**
+   * Detach this object from its sector's intrusive linked list and release
+   * its back-reference to the level. Used when the object leaves the world or
+   * a level switch tears the whole city down, so the old graph can be
+   * collected.
+   */
+  unlinkFromWorld() {
+    if (this.sprev) {
+      this.sprev.snext = this.snext;
+    } else if (this.subsector && this.subsector.sector) {
+      this.subsector.sector.thingList = this.snext;
+    }
+    if (this.snext) {
+      this.snext.sprev = this.sprev;
+    }
+    this.sprev = null;
+    this.snext = null;
+    this.levelManager = null;
+  }
+
   update() {
+    // Objects from a previous world must never advance their state.
+    if (!gameEngine.isEntityCurrent(this)) {
+      return;
+    }
+
     if (this.tics <= 0) {
       return;
     }
@@ -58,9 +92,17 @@ class MapObject {
   }
 
   changeState() {
-    this.stateName = this.state[4];
-    let state = gameEngine.states[this.stateName];
+    const nextStateName = this.state[4];
+    let state = gameEngine.states[nextStateName];
 
+    if (!state) {
+      // Missing terminal state: park the object instead of dereferencing
+      // undefined and crashing the whole frame.
+      this.tics = 0;
+      return;
+    }
+
+    this.stateName = nextStateName;
     this.state = state;
     this.sprite = state[0];
     this.frame = state[1];
@@ -72,12 +114,6 @@ class MapObject {
       if (typeof fn === "function") {
         fn(this);
       }
-      // drawDebugText(
-      //   5,
-      //   5,
-      //   `performing action: ${actionName}`,
-      //   [255, 255, 0]
-      // );
     }
   }
 
