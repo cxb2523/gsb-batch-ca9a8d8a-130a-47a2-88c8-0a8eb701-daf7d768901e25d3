@@ -238,7 +238,10 @@ export class PatienceModel {
   }
   remember() {
     this.history.push(this.snapshot());
-    if (this.history.length > 200) this.history.shift();
+    // The auto-collect flow records one snapshot per card; long
+    // start/interrupt/undo sessions must not push the start boundary out of the
+    // window. Snapshots are small plain-data copies.
+    if (this.history.length > 1000) this.history.shift();
   }
   undo() {
     if (!this.history.length) return false;
@@ -393,6 +396,27 @@ export class PatienceModel {
       }
     }
     this.won = this.foundations.every(p => p.length === 13);
+  }
+  /**
+   * One timed Auto-Finish step: move exactly one exposed card that is legal
+   * to its own foundation. Goes through {@link PatienceModel.move}, so it
+   * records exactly one undo snapshot (one card per undo step). Returns the
+   * moved descriptor, or null when nothing can be collected right now.
+   */
+  autoCollectStep() {
+    const source = this.sources().find(s => {
+      const cards = this.getRun(s);
+      return cards.length === 1 && this.canMove(s, this.foundationFor(cards[0]));
+    });
+    if (!source) return null;
+    const card = this.getRun(source)[0];
+    const target = this.foundationFor(card);
+    if (!this.move(source, target)) return null;
+    return {
+      source,
+      target,
+      cardId: card.id
+    };
   }
   hint() {
     const candidates = [];
@@ -962,9 +986,21 @@ function openPatience(sys, kind, args) {
     elapsed = 0,
     generation = 0,
     wonShown = false,
-    autoTimer = null,
-    autoFinishing = false,
     closed = false;
+  // Single lifecycle owner for the interruptible Auto Finish flow. There is at
+  // most one pending step timer; `token` invalidates a callback whose session
+  // was stopped or replaced, and the checkpoint fields support exact
+  // step-by-step undo back to the state (and hints) present when auto started.
+  const autoRun = {
+    active: false,
+    timer: null,
+    token: 0,
+    steps: 0,
+    checkpoint: null,
+    startSnapshot: null,
+    savedHint: null
+  };
+  const AUTO_STEP_MS = 115;
   const win = sys.wm.create({
     title,
     icon: kind,
@@ -1140,11 +1176,21 @@ function openPatience(sys, kind, args) {
     const undoItem = gameItems.find(i => i.label === 'Undo');
     if (undoItem) undoItem.disabled = !model.history.length;
     const finishItem = gameItems.find(i => i.label === 'Auto Finish');
-    if (finishItem) finishItem.disabled = !model.canFinish || autoFinishing;
+    if (finishItem) finishItem.disabled = !model.canFinish || autoRun.active;
     paintSelection();
     if (refocus) board.focus({
       preventScroll: true
     });
+  }
+  // Refresh the menu item flags and status entry without rebuilding the board.
+  // Used when an interrupt lands on a path whose own gesture only repaints
+  // selection (for example clicking a card to take over).
+  function syncAutoChrome() {
+    const undoItem = gameItems.find(i => i.label === 'Undo');
+    if (undoItem) undoItem.disabled = !model.history.length;
+    const finishItem = gameItems.find(i => i.label === 'Auto Finish');
+    if (finishItem) finishItem.disabled = !model.canFinish || autoRun.active;
+    updateStatus();
   }
   function paintSelection() {
     board.querySelectorAll('[data-source]').forEach(el => {
@@ -1169,17 +1215,42 @@ function openPatience(sys, kind, args) {
       const run = model.getRun(selection);
       info = run.length > 1 ? `${run.length} cards selected. Choose a destination.` : `${run[0] ? cardName(run[0]) : 'Card'} selected.`;
     }
+    if (!info && autoRun.active) info = 'Auto collecting cards… Click the table or any card to stop.';
     if (!info) info = model.won ? 'Congratulations!' : freecell ? `${model.remaining} cards remaining · Game #${model.seed}` : 'Drag cards, or click a card and its destination.';
     const score = Math.max(0, model.score - Math.floor(elapsed / 10) * 2);
-    status.innerHTML = `<span class="games-status-message">${escapeHTML(info)}</span>${model.canFinish && !autoFinishing ? '<button class="games-finish-button" data-action="finish">Finish game</button>' : ''}<span class="games-status-count">${freecell ? `Moves: ${model.moves}` : `Score: ${score}`}</span><span class="games-status-time">Time: ${timeText(elapsed)}</span>`;
+    status.innerHTML = `<span class="games-status-message">${escapeHTML(info)}</span>${model.canFinish && !autoRun.active ? '<button class="games-finish-button" data-action="finish">Finish game</button>' : ''}<span class="games-status-count">${freecell ? `Moves: ${model.moves}` : `Score: ${score}`}</span><span class="games-status-time">Time: ${timeText(elapsed)}</span>`;
   }
-  function cancelAutomatic() {
-    clearTimeout(autoTimer);
-    autoTimer = null;
-    autoFinishing = false;
+  function clearAutoTimer() {
+    if (autoRun.timer !== null) {
+      clearTimeout(autoRun.timer);
+      autoRun.timer = null;
+    }
+  }
+  // Immediately terminate autonomous advancement. Clears the pending step
+  // timer and invalidates the session token so a queued tick cannot move again.
+  // Safe to call from every manual input path and from window teardown.
+  function stopAutoCollect() {
+    clearAutoTimer();
+    autoRun.token += 1;
+    autoRun.active = false;
+  }
+  // Manual gestures call this first: it returns whether a live session was
+  // stopped and refreshes the entry points so menus/buttons never stay stale.
+  function interruptAutoCollect() {
+    if (!autoRun.active && autoRun.timer === null) return false;
+    stopAutoCollect();
+    syncAutoChrome();
+    return true;
+  }
+  function resetAutoSession() {
+    stopAutoCollect();
+    autoRun.steps = 0;
+    autoRun.checkpoint = null;
+    autoRun.startSnapshot = null;
+    autoRun.savedHint = null;
   }
   function newGame(seed) {
-    cancelAutomatic();
+    resetAutoSession();
     generation++;
     wonShown = false;
     selection = null;
@@ -1201,7 +1272,7 @@ function openPatience(sys, kind, args) {
     });
   }
   function restart() {
-    cancelAutomatic();
+    resetAutoSession();
     generation++;
     wonShown = false;
     selection = null;
@@ -1250,20 +1321,37 @@ function openPatience(sys, kind, args) {
     paintSelection();
   }
   function draw() {
-    cancelAutomatic();
+    interruptAutoCollect();
     afterAction(model.draw());
   }
   function undo() {
-    cancelAutomatic();
+    interruptAutoCollect();
+    const checkpointDepth = autoRun.checkpoint;
+    const savedHint = autoRun.savedHint;
     if (!model.undo()) {
       message = 'There are no moves to undo.';
       updateStatus();
       return;
     }
     selection = null;
+    dragSource = null;
     hintSource = null;
     hintTarget = null;
-    message = 'Move undone.';
+    let restoredAutoHint = false;
+    // The undo that reaches the auto-collect start boundary completes the
+    // segment rollback: bring back the exact collectible hints that were on
+    // the table before Auto Finish began (A3 parity, hints included).
+    if (checkpointDepth !== null && model.history.length === checkpointDepth) {
+      if (savedHint && (savedHint.source || savedHint.target)) {
+        hintSource = savedHint.source;
+        hintTarget = savedHint.target;
+        restoredAutoHint = true;
+      }
+      autoRun.checkpoint = null;
+      autoRun.startSnapshot = null;
+      autoRun.savedHint = null;
+    }
+    message = restoredAutoHint ? 'Auto collect fully undone.' : 'Move undone.';
     if (model.won) wonShown = false;
     win.setTitle(freecell ? `FreeCell — Game #${model.seed}` : 'Solitaire');
     render();
@@ -1281,6 +1369,7 @@ function openPatience(sys, kind, args) {
     }
   }
   function hint() {
+    interruptAutoCollect();
     const next = model.hint();
     selection = null;
     hintSource = null;
@@ -1299,34 +1388,51 @@ function openPatience(sys, kind, args) {
     paintSelection();
   }
   function autoFinish() {
-    if (autoFinishing || model.won) return;
+    if (autoRun.active || model.won) return;
     if (!model.canFinish) return dialog(sys, title, freecell ? 'Auto Finish is available when every column is arranged in descending order with alternating colors.' : 'Auto Finish is available once every tableau card is face up and the stock and waste are empty.');
     selection = null;
-    autoFinishing = true;
-    const token = generation;
+    // Remember the exact boundary so step-by-step undo can restore the whole
+    // pre-auto position, including the hint highlights currently shown.
+    autoRun.checkpoint = model.history.length;
+    autoRun.startSnapshot = model.snapshot();
+    autoRun.savedHint = hintSource || hintTarget ? {
+      source: hintSource,
+      target: hintTarget
+    } : null;
+    hintSource = null;
+    hintTarget = null;
+    autoRun.steps = 0;
+    autoRun.token += 1;
+    const token = autoRun.token;
+    autoRun.active = true;
+    syncAutoChrome();
     const step = () => {
-      if (closed || generation !== token) return;
-      const source = model.sources().find(s => {
-        const cards = model.getRun(s);
-        return cards.length === 1 && model.canMove(s, model.foundationFor(cards[0]));
-      });
-      if (!source) {
-        autoFinishing = false;
+      autoRun.timer = null;
+      // The closed flag plus the session token/active state make a stopped,
+      // replaced or torn-down session unable to advance, even if a callback
+      // was already queued.
+      if (closed || token !== autoRun.token || !autoRun.active) return;
+      const result = model.autoCollectStep();
+      if (!result) {
+        autoRun.active = false;
+        autoRun.token += 1;
         render();
         return;
       }
-      afterAction(model.move(source, model.foundationFor(model.getRun(source)[0])));
+      autoRun.steps += 1;
+      afterAction(true);
       if (model.won) {
-        autoFinishing = false;
-        return;
+        autoRun.active = false;
+        autoRun.token += 1;
+        return; // celebrate() performs its own cleanup/dialog
       }
-      autoTimer = setTimeout(step, 115);
+      autoRun.timer = setTimeout(step, AUTO_STEP_MS);
     };
-    step();
+    step(); // collect the first card immediately for a responsive start
   }
   async function celebrate() {
     wonShown = true;
-    cancelAutomatic();
+    stopAutoCollect();
     elapsed = startedAt ? Math.floor((Date.now() - startedAt) / 1000) : 0;
     const stats = sys.settings.get(`games.${kind}.stats`, {
       wins: 0,
@@ -1353,6 +1459,7 @@ function openPatience(sys, kind, args) {
     if (!closed && token === generation && result === 'new') newGame();
   }
   function setDraw(count) {
+    interruptAutoCollect();
     drawCount = count;
     model.drawCount = count;
     sys.settings.set('games.solitaire.draw', count);
@@ -1363,6 +1470,7 @@ function openPatience(sys, kind, args) {
     render();
   }
   function setBack(value) {
+    interruptAutoCollect();
     back = value;
     board.dataset.back = value;
     sys.settings.set('games.cards.back', value);
@@ -1372,6 +1480,7 @@ function openPatience(sys, kind, args) {
     });
   }
   async function selectDeal() {
+    interruptAutoCollect();
     const result = await sys.prompt({
       title: 'Select Game',
       message: 'Enter a game number from 1 to 1,000,000.\nThe same number always deals the same cards.',
@@ -1389,10 +1498,13 @@ function openPatience(sys, kind, args) {
     dialog(sys, `${title} Statistics`, `Games won: ${stats.wins}\nFastest win: ${stats.bestTime === null ? 'No wins yet' : timeText(stats.bestTime)}\n\nCurrent game: ${model.moves} moves, ${timeText(elapsed)}${freecell ? `\nGame number: ${model.seed}` : ''}`);
   }
   function help() {
-    dialog(sys, `${title} Help`, freecell ? 'Move all 52 cards to the four home cells at the upper right, building each suit from Ace to King.\n\nBuild tableau columns downward in alternating red and black. Any card can fill an empty column. The four free cells at upper left each hold one card.\n\nYou can move an ordered sequence when there is enough temporary space: (empty free cells + 1) × 2 for each available empty column. An empty destination column does not count as temporary space.\n\nDrag a card or sequence, or click it and then its destination. Double-click an exposed card to send it home, or to an empty free cell. Safe cards move home automatically; this can be changed in Options.\n\nCtrl+Z undoes the entire last move, including automatic moves. H gives a hint. F2 deals a new game.' : 'Move all 52 cards to the four foundations at the upper right, building each suit from Ace to King.\n\nBuild tableau columns downward in alternating red and black. Move a face-up run together. Only a King, or a run starting with a King, can fill an empty column.\n\nClick the stock at upper left to draw cards. Click it again when empty to recycle the waste. Choose Draw One or Draw Three in Options. Only the top waste card can be moved.\n\nDrag cards, or click a card and then its destination. Double-click an exposed card to send it to a foundation. Cards turn over automatically when uncovered.\n\nCtrl+Z undoes a move or draw. H gives a hint. F2 deals a new game. Auto Finish appears when all cards are exposed and the stock and waste are empty.');
+    dialog(sys, `${title} Help`, freecell ? 'Move all 52 cards to the four home cells at the upper right, building each suit from Ace to King.\n\nBuild tableau columns downward in alternating red and black. Any card can fill an empty column. The four free cells at upper left each hold one card.\n\nYou can move an ordered sequence when there is enough temporary space: (empty free cells + 1) × 2 for each available empty column. An empty destination column does not count as temporary space.\n\nDrag a card or sequence, or click it and then its destination. Double-click an exposed card to send it home, or to an empty free cell. Safe cards move home automatically; this can be changed in Options.\n\nCtrl+Z undoes the entire last move, including automatic moves. H gives a hint. F2 deals a new game.' : 'Move all 52 cards to the four foundations at the upper right, building each suit from Ace to King.\n\nBuild tableau columns downward in alternating red and black. Move a face-up run together. Only a King, or a run starting with a King, can fill an empty column.\n\nClick the stock at upper left to draw cards. Click it again when empty to recycle the waste. Choose Draw One or Draw Three in Options. Only the top waste card can be moved.\n\nDrag cards, or click a card and then its destination. Double-click an exposed card to send it to a foundation. Cards turn over automatically when uncovered.\n\nCtrl+Z undoes a move or draw. H gives a hint. F2 deals a new game. Auto Finish appears when all cards are exposed and the stock and waste are empty. While Auto Finish is collecting, any click, drag, stock click, Hint, New Game or Restart stops it immediately at the last card collected; each Undo steps back exactly one collected card, and undoing the whole run restores the table and hints as they were before Auto Finish started.');
   }
   function boardClick(e) {
-    if (autoFinishing) cancelAutomatic();
+    // Every click on the table is a manual takeover: stop the timed flow
+    // before this gesture is handled, so the click itself can never be raced
+    // by a pending collection tick.
+    interruptAutoCollect();
     if (e.target.closest('[data-action="draw"]')) {
       draw();
       return;
@@ -1407,10 +1519,17 @@ function openPatience(sys, kind, args) {
     }
   }
   board.addEventListener('click', boardClick);
+  // Pressing the table/card (mouse, touch or pen) stops the run at once, before
+  // the click/drag sequence completes; the settled board is the last card that
+  // was actually collected.
+  board.addEventListener('pointerdown', () => {
+    interruptAutoCollect();
+  });
   board.addEventListener('dblclick', e => {
     const el = e.target.closest('[data-source]');
     if (el) {
       e.preventDefault();
+      interruptAutoCollect();
       automaticSource(JSON.parse(el.dataset.source));
     }
   });
@@ -1425,7 +1544,7 @@ function openPatience(sys, kind, args) {
       e.preventDefault();
       return;
     }
-    cancelAutomatic();
+    interruptAutoCollect();
     dragSource = source;
     selection = source;
     message = '';
@@ -1475,7 +1594,7 @@ function openPatience(sys, kind, args) {
       e.preventDefault();
       hint();
     } else if (e.key === 'Escape') {
-      cancelAutomatic();
+      interruptAutoCollect();
       selection = null;
       hintSource = null;
       hintTarget = null;
@@ -1500,11 +1619,16 @@ function openPatience(sys, kind, args) {
   const timer = setInterval(() => {
     if (startedAt && !model.won) updateStatus();
   }, 1000);
+  // Switching browser tabs / hiding the document must not leave a timed run
+  // advancing in the background.
+  listen(win, document, 'visibilitychange', () => {
+    if (document.hidden) stopAutoCollect();
+  });
   addCleanup(win, () => {
     closed = true;
     generation++;
     clearInterval(timer);
-    cancelAutomatic();
+    stopAutoCollect();
     observer.disconnect();
   });
   newGame(Number(args.deal) || undefined);
