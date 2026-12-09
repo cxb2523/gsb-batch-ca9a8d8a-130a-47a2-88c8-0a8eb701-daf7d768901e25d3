@@ -1,0 +1,5 @@
+<!doctype html><html><head><meta charset="utf-8"><style>body{margin:0;padding:10px;background:linear-gradient(160deg,#1b2440,#0b1020);display:grid;grid-template-columns:repeat(4,180px);gap:10px} canvas{width:180px;height:180px}</style></head>
+<body><script type="module">
+import { STYLES, drawFolderIcon } from '../src/panel/folderArt.js';
+for (const s of STYLES) { const c = document.createElement('canvas'); c.width = c.height = 360; drawFolderIcon(c.getContext('2d'), 360, s.id); document.body.appendChild(c); }
+</script></body></html>

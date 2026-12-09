@@ -1,0 +1,175 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Frostline – showcase desktop</title>
+<!-- A made-up Mac desktop for screenshots and the demo video (rendered by scripts/capture.js). -->
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", sans-serif; -webkit-font-smoothing: antialiased; }
+  #desk { position: fixed; inset: 0; background:
+    radial-gradient(900px 520px at 78% 8%, rgba(150, 120, 255, 0.55), transparent 62%),
+    radial-gradient(800px 600px at 8% 92%, rgba(40, 160, 200, 0.42), transparent 62%),
+    radial-gradient(600px 300px at 45% 105%, rgba(90, 140, 255, 0.35), transparent 70%),
+    linear-gradient(165deg, #1d2748 0%, #121a34 45%, #0a0f22 100%); }
+  #desk::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 300px;
+    background: linear-gradient(transparent, rgba(4, 8, 20, 0.5)); }
+  .ridge { position: absolute; left: 0; right: 0; bottom: 0; width: 100%; height: 340px; }
+
+  /* menu bar */
+  #menubar { position: fixed; left: 0; right: 0; top: 0; height: 30px; z-index: 50; display: flex; align-items: center; padding: 0 14px;
+    background: rgba(18, 22, 40, 0.42); backdrop-filter: blur(30px) saturate(1.6); color: rgba(255,255,255,0.92); font-size: 13.5px; font-weight: 500; gap: 20px; }
+  #menubar .apple { font-size: 16px; margin-right: 2px; }
+  #menubar b { font-weight: 700; }
+  #menubar .right { margin-left: auto; display: flex; align-items: center; gap: 16px; }
+  #menubar svg { width: 16px; height: 16px; display: block; }
+  #menubar .flake { color: #fff; filter: drop-shadow(0 0 4px rgba(170, 220, 255, 0.9)); }
+
+  /* windows */
+  .win { position: absolute; border-radius: 12px; overflow: hidden; background: #f6f6f7;
+    box-shadow: 0 28px 70px rgba(0,0,0,.5), 0 0 0 .5px rgba(0,0,0,.35), inset 0 0 0 .5px rgba(255,255,255,.25); }
+  .bar { height: 40px; display: flex; align-items: center; padding: 0 14px; gap: 8px; font-size: 13px; color: #3c3c43; font-weight: 600;
+    background: linear-gradient(#efeff1, #e6e6e9); border-bottom: 1px solid rgba(0,0,0,.08); }
+  .dot { width: 12px; height: 12px; border-radius: 50%; box-shadow: inset 0 0 0 .5px rgba(0,0,0,.15); }
+  .r { background: #ff5f57; } .y { background: #febc2e; } .g { background: #28c840; }
+  .bar .title { flex: 1; text-align: center; margin-right: 52px; }
+  .win.dark { background: #1c1c21; } .win.dark .bar { background: linear-gradient(#2d2d33, #26262c); color: #e8e8ea; border-bottom-color: rgba(255,255,255,.06); }
+
+  /* Notes */
+  .notes { display: grid; grid-template-columns: 170px 1fr; height: calc(100% - 41px); }
+  .notes aside { background: #ececee; border-right: 1px solid rgba(0,0,0,.07); padding: 12px 10px; font-size: 12px; color: #6e6e73; }
+  .notes aside div { padding: 7px 9px; border-radius: 7px; margin-bottom: 2px; }
+  .notes aside div.on { background: #fbd96a; color: #2b2300; font-weight: 600; }
+  .notes article { padding: 20px 26px; color: #1d1d1f; font-size: 14px; line-height: 1.7; }
+  .notes h1 { font-size: 22px; margin: 0 0 6px; letter-spacing: -0.01em; }
+  .notes .muted { color: #8e8e93; font-size: 12px; margin-bottom: 10px; }
+  .notes li { list-style: none; display: flex; gap: 9px; align-items: center; }
+  .notes ul { padding: 0; margin: 0; }
+  .cb { width: 15px; height: 15px; border-radius: 50%; border: 1.5px solid #c7c7cc; flex: none; }
+  .cb.on { background: #f5b400; border-color: #f5b400; box-shadow: inset 0 0 0 3px #fff; }
+  .done { color: #a1a1a6; text-decoration: line-through; }
+
+  /* Music */
+  .music { display: flex; gap: 22px; padding: 24px; color: #f2f2f7; }
+  .cover { width: 150px; height: 150px; border-radius: 10px; flex: none; position: relative; overflow: hidden;
+    background: radial-gradient(circle at 30% 25%, #ffd6a8, transparent 45%), linear-gradient(140deg, #ff5f6d, #b0306a 55%, #3b1d6e); box-shadow: 0 12px 30px rgba(0,0,0,.45); }
+  .cover::after { content: "❄"; position: absolute; right: 14px; bottom: 6px; font-size: 54px; color: rgba(255,255,255,.85); }
+  .track { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 4px; }
+  .track .k { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: #8e8e98; }
+  .track .t { font-size: 21px; font-weight: 700; letter-spacing: -0.01em; }
+  .track .a { font-size: 14px; color: #b4b4bd; }
+  .prog { height: 4px; background: rgba(255,255,255,.12); border-radius: 4px; margin-top: 14px; overflow: hidden; }
+  .prog i { display: block; width: 38%; height: 100%; background: linear-gradient(90deg, #ff6b81, #ffa36c); }
+  .times { display: flex; justify-content: space-between; font-size: 11px; color: #8e8e98; margin-top: 6px; font-variant-numeric: tabular-nums; }
+  .ctrls { display: flex; gap: 26px; justify-content: center; margin-top: 10px; font-size: 18px; color: #f2f2f7; }
+
+  /* Finder */
+  .finder { display: grid; grid-template-columns: 150px 1fr; height: calc(100% - 41px); }
+  .finder aside { background: rgba(236, 236, 240, 0.92); border-right: 1px solid rgba(0,0,0,.07); padding: 12px 10px; font-size: 12px; color: #3c3c43; }
+  .finder aside .h { font-size: 10.5px; color: #98989d; font-weight: 600; margin: 8px 8px 4px; }
+  .finder aside div.i { padding: 5px 8px; border-radius: 6px; display: flex; gap: 7px; align-items: center; }
+  .finder aside div.on { background: rgba(0,0,0,.07); }
+  .finder aside i { width: 12px; height: 10px; border-radius: 2px; background: #5ba7f7; display: inline-block; }
+  .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px 6px; padding: 18px 16px; align-content: start; }
+  .fi { display: flex; flex-direction: column; align-items: center; gap: 5px; font-size: 12px; color: #1d1d1f; }
+  .fi canvas { width: 78px; height: 78px; }
+</style>
+</head>
+<body>
+<div id="desk">
+  <svg class="ridge" viewBox="0 0 1600 340" preserveAspectRatio="none">
+    <path d="M0 250 L120 190 L210 230 L330 150 L450 220 L560 170 L700 240 L820 180 L940 230 L1060 160 L1180 215 L1300 175 L1440 235 L1600 190 L1600 340 L0 340 Z" fill="rgba(12,18,40,0.55)"/>
+    <path d="M0 290 L160 245 L300 280 L470 230 L620 285 L780 250 L930 290 L1100 240 L1260 285 L1420 255 L1600 290 L1600 340 L0 340 Z" fill="rgba(6,10,26,0.6)"/>
+  </svg>
+</div>
+
+<div id="menubar">
+  <span class="apple"></span><b>Notes</b><span>File</span><span>Edit</span><span>Format</span><span>View</span><span>Window</span><span>Help</span>
+  <div class="right">
+    <span class="flake"><svg viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v20M3.3 7l17.4 10M3.3 17L20.7 7"/><path d="M9.5 3.8L12 6l2.5-2.2M9.5 20.2L12 18l2.5 2.2"/></g></svg></span>
+    <svg viewBox="0 0 24 24"><path fill="currentColor" d="M12 18.5a1.6 1.6 0 1 1 0 3.2 1.6 1.6 0 0 1 0-3.2Zm-4.3-3.1a6.2 6.2 0 0 1 8.6 0l-1.4 1.4a4.2 4.2 0 0 0-5.8 0Zm-3.2-3.2a10.6 10.6 0 0 1 15 0l-1.4 1.4a8.6 8.6 0 0 0-12.2 0ZM1.3 9a15 15 0 0 1 21.4 0l-1.4 1.4a13 13 0 0 0-18.6 0Z"/></svg>
+    <svg viewBox="0 0 28 16" style="width:26px"><rect x="1" y="2" width="22" height="12" rx="3.5" fill="none" stroke="currentColor" stroke-opacity=".6"/><rect x="3" y="4" width="15" height="8" rx="2" fill="currentColor"/><rect x="24.5" y="6" width="2" height="4" rx="1" fill="currentColor" fill-opacity=".6"/></svg>
+    <span>Fri 4 Dec&nbsp; 09:41</span>
+  </div>
+</div>
+
+<!-- front to back -->
+<div class="win" data-id="1" style="left:118px;top:214px;width:600px;height:400px">
+  <div class="bar"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span><span class="title">Notes</span></div>
+  <div class="notes">
+    <aside><div class="on">Christmas</div><div>Recipes</div><div>Ideas</div><div>Travel</div></aside>
+    <article>
+      <h1>Christmas</h1>
+      <div class="muted">4 December 2026 at 09:12</div>
+      <ul>
+        <li><span class="cb on"></span><span class="done">Order the tree</span></li>
+        <li><span class="cb on"></span><span class="done">Lights for the balcony</span></li>
+        <li><span class="cb"></span>Gifts: scarf, board game, a good book</li>
+        <li><span class="cb"></span>Mulled wine for Saturday</li>
+        <li><span class="cb"></span>Book the train home</li>
+      </ul>
+    </article>
+  </div>
+</div>
+<div class="win dark" data-id="2" style="left:640px;top:410px;width:560px;height:250px">
+  <div class="bar"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span><span class="title">Music</span></div>
+  <div class="music">
+    <div class="cover"></div>
+    <div class="track">
+      <span class="k">Now playing</span>
+      <span class="t">First Snow</span>
+      <span class="a">The Quiet Hours · Winter Rooms</span>
+      <div class="prog"><i></i></div>
+      <div class="times"><span>1:24</span><span>-2:13</span></div>
+      <div class="ctrls"><span>⏮</span><span>⏸</span><span>⏭</span></div>
+    </div>
+  </div>
+</div>
+<div class="win" data-id="3" style="left:930px;top:120px;width:520px;height:330px">
+  <div class="bar"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span><span class="title">Home</span></div>
+  <div class="finder">
+    <aside>
+      <div class="h">Favourites</div>
+      <div class="i on"><i></i>Home</div><div class="i"><i></i>Desktop</div><div class="i"><i></i>Documents</div><div class="i"><i></i>Downloads</div>
+      <div class="h">Locations</div><div class="i"><i style="background:#9a9aa0"></i>iCloud</div>
+    </aside>
+    <div class="grid" id="folders"></div>
+  </div>
+</div>
+
+<canvas id="c" style="position:fixed;inset:0;pointer-events:none;z-index:1000"></canvas>
+
+<script>
+  const handlers = {};
+  const order = [...document.querySelectorAll('.win')];
+  order.forEach((w, i) => (w.style.zIndex = 100 - i));
+  window.__cursor = { x: -999, y: -999 };
+  const settings = { enabled: true, snowfall: 0.42, accumulation: 0.5, wind: 0.3, plowIntervalMin: 60, idleBoost: true, idleOnly: false, idleThresholdMin: 2, backgroundSnow: true, frost: true, cursorInteraction: true, shakeToShed: true, quality: 'high' };
+  window.frost = {
+    platform: 'darwin',
+    hello: async () => ({
+      display: { id: 1, bounds: { x: 0, y: 0, width: innerWidth, height: innerHeight }, workArea: { x: 0, y: 30, width: innerWidth, height: innerHeight - 30 }, scaleFactor: devicePixelRatio },
+      settings, runtime: { active: true }, idle: 0,
+    }),
+    windows: () => order.map((w, i) => { const r = w.getBoundingClientRect(); return { id: +w.dataset.id, x: r.left, y: r.top, w: r.width, h: r.height, z: i }; }),
+    cursor: () => ({ ...window.__cursor }),
+    on: (ch, cb) => { handlers[ch] = cb; },
+    stats: () => {}, hideMe: () => {}, snapshot: () => {},
+  };
+  window.__handlers = handlers;
+</script>
+<script type="module">
+  import { drawFolderIcon } from '../src/panel/folderArt.js';
+  const items = [['Photos 2026', 'snowcap'], ['Gifts', 'gift'], ['Recipes', 'gingerbread'], ['Cabin trip', 'cabin'], ['Work', 'lights'], ['Music', 'evergreen'], ['Invoices', 'frost'], ['Sweets', 'candy']];
+  const grid = document.getElementById('folders');
+  for (const [name, style] of items) {
+    const d = document.createElement('div'); d.className = 'fi';
+    const c = document.createElement('canvas'); const px = Math.round(78 * devicePixelRatio);
+    c.width = px; c.height = px;
+    drawFolderIcon(c.getContext('2d'), px, style);
+    const s = document.createElement('span'); s.textContent = name;
+    d.append(c, s); grid.append(d);
+  }
+</script>
+<script type="module" src="../src/overlay/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,7 @@
+<!doctype html><html><head><meta charset="utf-8"><style>body{margin:0;background:#2a3550} canvas{display:block;background:repeating-conic-gradient(#3a4560 0 25%, #2a3550 0 50%) 0 0/20px 20px}</style></head>
+<body><script type="module">
+import { buildAtlas } from '../src/overlay/engine/atlas.js';
+const { canvas } = buildAtlas();
+canvas.style.width = (canvas.width / 2) + 'px';
+document.body.appendChild(canvas);
+</script></body></html>

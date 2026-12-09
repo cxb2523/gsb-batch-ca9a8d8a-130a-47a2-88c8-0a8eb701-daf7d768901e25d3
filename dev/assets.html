@@ -1,0 +1,141 @@
+<!doctype html><html><head><meta charset="utf-8"></head><body style="margin:0;background:#888">
+<script type="module">
+import { drawPlowBody, drawWheel, PS, PLOW } from '../src/overlay/engine/atlas.js';
+
+function snowflakePath(g, cx, cy, r, w) {
+  g.save(); g.translate(cx, cy); g.lineCap = 'round'; g.lineJoin = 'round'; g.lineWidth = w;
+  for (let k = 0; k < 6; k++) {
+    g.save(); g.rotate(k * Math.PI / 3);
+    g.beginPath(); g.moveTo(0, 0); g.lineTo(0, -r);
+    g.moveTo(-r * 0.28, -r * 0.72); g.lineTo(0, -r * 0.5); g.lineTo(r * 0.28, -r * 0.72);
+    g.stroke(); g.restore();
+  }
+  g.restore();
+}
+
+function squircle(g, x, y, s, r) {
+  g.beginPath();
+  g.moveTo(x + r, y); g.lineTo(x + s - r, y); g.bezierCurveTo(x + s, y, x + s, y, x + s, y + r);
+  g.lineTo(x + s, y + s - r); g.bezierCurveTo(x + s, y + s, x + s, y + s, x + s - r, y + s);
+  g.lineTo(x + r, y + s); g.bezierCurveTo(x, y + s, x, y + s, x, y + s - r);
+  g.lineTo(x, y + r); g.bezierCurveTo(x, y, x, y, x + r, y); g.closePath();
+}
+
+function appIcon(size, full) {
+  const c = document.createElement('canvas'); c.width = c.height = size;
+  const g = c.getContext('2d');
+  g.scale(size / 1024, size / 1024);
+  const X = full ? 0 : 100, S = full ? 1024 : 824, R = full ? 220 : 185;
+  g.save();
+  g.shadowColor = 'rgba(0,0,0,0.35)'; g.shadowBlur = full ? 0 : 30; g.shadowOffsetY = full ? 0 : 12;
+  squircle(g, X, X, S, R);
+  const bg = g.createLinearGradient(0, X, 0, X + S);
+  bg.addColorStop(0, '#2d5bb3'); bg.addColorStop(0.55, '#16295e'); bg.addColorStop(1, '#0a1330');
+  g.fillStyle = bg; g.fill();
+  g.restore();
+  g.save();
+  squircle(g, X, X, S, R); g.clip();
+  // aurora
+  let a = g.createRadialGradient(700, 250, 0, 700, 250, 420);
+  a.addColorStop(0, 'rgba(120,255,220,0.35)'); a.addColorStop(1, 'rgba(120,255,220,0)');
+  g.fillStyle = a; g.fillRect(0, 0, 1024, 1024);
+  a = g.createRadialGradient(300, 200, 0, 300, 200, 380);
+  a.addColorStop(0, 'rgba(170,120,255,0.35)'); a.addColorStop(1, 'rgba(170,120,255,0)');
+  g.fillStyle = a; g.fillRect(0, 0, 1024, 1024);
+  // falling snow
+  let s = 7;
+  const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+  for (let i = 0; i < 70; i++) {
+    const x = X + rnd() * S, y = X + rnd() * S * 0.7, r = 2 + rnd() * 6;
+    g.globalAlpha = 0.35 + rnd() * 0.6;
+    g.fillStyle = '#fff'; g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
+  }
+  g.globalAlpha = 1;
+  g.strokeStyle = 'rgba(255,255,255,0.9)';
+  snowflakePath(g, 300, 290, 54, 11);
+  snowflakePath(g, 770, 200, 34, 8);
+  snowflakePath(g, 840, 420, 24, 6);
+  // snow ground
+  g.save();
+  g.shadowColor = 'rgba(20,40,90,0.5)'; g.shadowBlur = 30; g.shadowOffsetY = -6;
+  g.beginPath();
+  g.moveTo(X - 20, 700);
+  g.bezierCurveTo(260, 640, 380, 700, 520, 676);
+  g.bezierCurveTo(660, 650, 760, 610, 1044, 650);
+  g.lineTo(1044, 1044); g.lineTo(X - 20, 1044); g.closePath();
+  const sg = g.createLinearGradient(0, 620, 0, 1000);
+  sg.addColorStop(0, '#ffffff'); sg.addColorStop(0.5, '#e6effb'); sg.addColorStop(1, '#b9cbe6');
+  g.fillStyle = sg; g.fill();
+  g.restore();
+  // plow (design units → px)
+  const k = 9.2;
+  const px = 512 - 32 * k, py = 676 - PLOW.GROUND * k + 4;
+  g.save();
+  // contact shadow
+  g.fillStyle = 'rgba(30,50,100,0.25)';
+  g.beginPath(); g.ellipse(512, 678, 300, 18, 0, 0, Math.PI * 2); g.fill();
+  g.translate(px, py);
+  g.scale(k / PS, k / PS);
+  drawPlowBody(g);
+  g.restore();
+  for (const w of PLOW.wheels) {
+    g.save();
+    const wx = px + w.x * k, wy = py + w.y * k;
+    g.translate(wx - 7 * k, wy - 7 * k);
+    drawWheel(g, 14 * k);
+    g.restore();
+  }
+  // spray from the blade
+  for (let i = 0; i < 26; i++) {
+    const t = rnd();
+    const x = px + 66 * k + t * 120, y = py + 10 * k - Math.sin(t * Math.PI) * 120 - rnd() * 40;
+    g.fillStyle = 'rgba(255,255,255,' + (0.5 + rnd() * 0.5) + ')';
+    g.beginPath(); g.arc(x, y, 5 + rnd() * 10, 0, Math.PI * 2); g.fill();
+  }
+  // heap in front of the blade
+  g.fillStyle = '#ffffff';
+  g.beginPath(); g.ellipse(px + 68 * k, 668, 70, 44, 0, Math.PI, 0); g.fill();
+  // top gloss
+  const gl = g.createLinearGradient(0, X, 0, X + 300);
+  gl.addColorStop(0, 'rgba(255,255,255,0.18)'); gl.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = gl; g.fillRect(0, 0, 1024, 400);
+  g.restore();
+  // rim
+  g.save(); squircle(g, X + 1.5, X + 1.5, S - 3, R); g.strokeStyle = 'rgba(255,255,255,0.18)'; g.lineWidth = 3; g.stroke(); g.restore();
+  return c;
+}
+
+function trayTemplate(px) {
+  const c = document.createElement('canvas'); c.width = c.height = px;
+  const g = c.getContext('2d');
+  g.strokeStyle = '#000';
+  snowflakePath(g, px / 2, px / 2, px * 0.42, px * 0.095);
+  return c;
+}
+
+function trayWin(px) {
+  const c = document.createElement('canvas'); c.width = c.height = px;
+  const g = c.getContext('2d');
+  const gr = g.createLinearGradient(0, 0, px, px);
+  gr.addColorStop(0, '#7fd0ff'); gr.addColorStop(1, '#3d7bff');
+  g.fillStyle = gr;
+  g.beginPath(); g.arc(px / 2, px / 2, px * 0.47, 0, Math.PI * 2); g.fill();
+  g.strokeStyle = '#fff';
+  snowflakePath(g, px / 2, px / 2, px * 0.3, px * 0.075);
+  return c;
+}
+
+const out = {
+  'assets/trayTemplate.png': trayTemplate(18).toDataURL(),
+  'assets/trayTemplate@2x.png': trayTemplate(36).toDataURL(),
+  'assets/tray-win.png': trayWin(32).toDataURL(),
+  'assets/tray-win@2x.png': trayWin(64).toDataURL(),
+  'assets/icon.png': appIcon(512, false).toDataURL(),
+  'build/icon.png': appIcon(1024, false).toDataURL(),
+  'build/icon-win.png': appIcon(1024, true).toDataURL(),
+};
+const preview = appIcon(512, false);
+preview.style.width = '256px';
+document.body.appendChild(preview);
+window.__assets = out;
+</script></body></html>

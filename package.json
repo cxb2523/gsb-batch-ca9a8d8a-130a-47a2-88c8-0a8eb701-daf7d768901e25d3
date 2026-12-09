@@ -1,0 +1,120 @@
+{
+  "name": "frostline",
+  "productName": "Frostline",
+  "version": "0.1.0",
+  "description": "Snow piles up on your windows. A little red plow comes to clear it.",
+  "main": "src/main/main.js",
+  "author": {
+    "name": "Yorben Vander Sleyen",
+    "url": "https://yorben.me"
+  },
+  "license": "MIT",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "dev": "electron . --dev",
+    "assets": "electron scripts/gen-assets.js",
+    "dist:mac": "electron-builder --mac --arm64 --x64",
+    "dist:win": "electron-builder --win",
+    "prep:cross": "npm install --no-save --force @koromix/koffi-win32-x64@3.4.0 @koromix/koffi-darwin-x64@3.4.0 @koromix/koffi-darwin-arm64@3.4.0",
+    "capture": "electron scripts/capture.js capture"
+  },
+  "dependencies": {
+    "koffi": "^3.4.0"
+  },
+  "devDependencies": {
+    "electron": "^45.6.1",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "com.yorben.Frostline",
+    "productName": "Frostline",
+    "copyright": "\u00a9 2026 Yorben Vander Sleyen",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "src/**/*",
+      "assets/**/*",
+      "package.json"
+    ],
+    "asar": true,
+    "asarUnpack": [
+      "node_modules/koffi/**",
+      "node_modules/@koromix/**"
+    ],
+    "mac": {
+      "icon": "build/icon.png",
+      "category": "public.app-category.entertainment",
+      "target": [
+        "dmg"
+      ],
+      "identity": "-",
+      "extendInfo": {
+        "LSUIElement": true,
+        "NSHighResolutionCapable": true
+      },
+      "files": [
+        "!node_modules/@koromix/koffi-win32-*/**"
+      ],
+      "minimumSystemVersion": "12.0"
+    },
+    "dmg": {
+      "title": "Frostline",
+      "contents": [
+        {
+          "x": 150,
+          "y": 190
+        },
+        {
+          "x": 390,
+          "y": 190,
+          "type": "link",
+          "path": "/Applications"
+        }
+      ],
+      "window": {
+        "width": 540,
+        "height": 380
+      },
+      "artifactName": "Frostline-macOS-${arch}-v${version}.${ext}"
+    },
+    "win": {
+      "icon": "build/icon-win.png",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "files": [
+        "!node_modules/@koromix/koffi-darwin-*/**"
+      ]
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "runAfterFinish": true,
+      "createDesktopShortcut": false,
+      "shortcutName": "Frostline",
+      "artifactName": "Frostline-Windows-x64-Setup-v${version}.${ext}"
+    },
+    "portable": {
+      "artifactName": "Frostline-Windows-x64-Portable-v${version}.${ext}"
+    }
+  },
+  "homepage": "https://yorben.me/frostline/",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Yvsleyen00941/Frostline.git"
+  }
+}

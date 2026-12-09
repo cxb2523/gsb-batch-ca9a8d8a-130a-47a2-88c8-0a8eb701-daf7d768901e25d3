@@ -1,0 +1,72 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Frostline – visual harness</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  #desk { position: fixed; inset: 0; background:
+    radial-gradient(1200px 700px at 75% 10%, rgba(120,90,200,.55), transparent 60%),
+    radial-gradient(900px 600px at 10% 90%, rgba(30,140,170,.45), transparent 60%),
+    linear-gradient(160deg, #1b2440, #0b1020 70%); }
+  body.light #desk { background: linear-gradient(160deg, #d9e4f5, #f4f7fb); }
+  .win { position: absolute; border-radius: 12px; box-shadow: 0 22px 60px rgba(0,0,0,.45), 0 0 0 .5px rgba(255,255,255,.12); overflow: hidden; background: #f5f6f8; }
+  .win .bar { height: 38px; background: linear-gradient(#ececee, #e2e3e6); display: flex; align-items: center; padding: 0 14px; gap: 8px; cursor: grab; user-select: none; font-size: 13px; color: #444; font-weight: 600; }
+  .win.dark { background: #1e1f24; } .win.dark .bar { background: linear-gradient(#2c2d33, #25262b); color: #ddd; }
+  .dot { width: 12px; height: 12px; border-radius: 50%; } .r { background: #ff5f57; } .y { background: #febc2e; } .g { background: #28c840; }
+  .win .body { padding: 18px; font-size: 13px; color: #666; line-height: 1.6; } .win.dark .body { color: #999; }
+  #c { position: fixed; inset: 0; pointer-events: none; z-index: 1000; }
+  #ctl { position: fixed; left: 12px; bottom: 12px; z-index: 2000; display: flex; gap: 6px; flex-wrap: wrap; }
+  #ctl button { font: 600 12px system-ui; padding: 7px 10px; border-radius: 8px; border: 0; background: rgba(255,255,255,.9); cursor: pointer; }
+</style>
+</head>
+<body>
+<div id="desk"></div>
+<div class="win" data-id="1" style="left:90px;top:120px;width:560px;height:360px"><div class="bar"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span>&nbsp; Finder</div><div class="body">Coding · Extensions · Gifs · Marketing</div></div>
+<div class="win dark" data-id="2" style="left:520px;top:300px;width:620px;height:380px"><div class="bar"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span>&nbsp; Spotify</div><div class="body">Last Christmas — Wham!</div></div>
+<div class="win" data-id="3" style="left:880px;top:90px;width:420px;height:240px"><div class="bar"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span>&nbsp; Notes</div><div class="body">Buy gifts 🎁</div></div>
+<canvas id="c"></canvas>
+<div id="ctl">
+  <button data-c="bury">Bury</button><button data-c="plow">Plow</button><button data-c="clear">Clear</button>
+  <button data-c="snooze">Snooze</button><button data-c="wake">Wake</button><button id="idle">Idle: off</button><button id="light">Light bg</button>
+</div>
+<script>
+  // ---- mock of the overlay preload API --------------------------------------------------------
+  const handlers = {};
+  const order = [...document.querySelectorAll('.win')]; // front-to-back
+  function restack() { order.forEach((w, i) => (w.style.zIndex = 100 - i)); }
+  restack();
+  let mouse = { x: -999, y: -999 };
+  addEventListener('mousemove', (e) => { mouse = { x: e.clientX, y: e.clientY }; });
+  let drag = null;
+  document.addEventListener('mousedown', (e) => {
+    const win = e.target.closest('.win');
+    if (!win) return;
+    order.splice(order.indexOf(win), 1); order.unshift(win); restack();
+    if (e.target.closest('.bar')) drag = { win, dx: e.clientX - win.offsetLeft, dy: e.clientY - win.offsetTop };
+  });
+  addEventListener('mousemove', (e) => { if (drag) { drag.win.style.left = e.clientX - drag.dx + 'px'; drag.win.style.top = e.clientY - drag.dy + 'px'; } });
+  addEventListener('mouseup', () => (drag = null));
+  const settings = { enabled: true, snowfall: 0.42, accumulation: 0.5, wind: 0.3, plowIntervalMin: 60, idleBoost: true, idleOnly: false, idleThresholdMin: 2, backgroundSnow: true, frost: true, cursorInteraction: true, shakeToShed: true, quality: 'high' };
+  const params = new URLSearchParams(location.search);
+  for (const [k, v] of params) if (k in settings) settings[k] = isNaN(+v) ? v : +v;
+  window.frost = {
+    platform: 'darwin',
+    hello: async () => ({
+      display: { id: 1, bounds: { x: window.screenX, y: window.screenY, width: innerWidth, height: innerHeight }, workArea: { x: window.screenX, y: window.screenY + 0, width: innerWidth, height: innerHeight }, scaleFactor: devicePixelRatio },
+      settings, runtime: { active: true }, idle: 0,
+    }),
+    windows: () => order.map((w, i) => { const r = w.getBoundingClientRect(); return { id: +w.dataset.id, x: r.left, y: r.top, w: r.width, h: r.height, z: i }; }),
+    cursor: () => ({ ...mouse }),
+    on: (ch, cb) => { handlers[ch] = cb; },
+    stats: (s) => { window.__stats = s; },
+    hideMe: () => {},
+  };
+  document.querySelectorAll('#ctl [data-c]').forEach((b) => b.onclick = () => handlers['overlay:command']({ type: b.dataset.c, manual: true }));
+  let idle = false;
+  document.getElementById('idle').onclick = (e) => { idle = !idle; e.target.textContent = 'Idle: ' + (idle ? 'on' : 'off'); handlers['overlay:idle'](idle ? 900 : 0); };
+  document.getElementById('light').onclick = () => document.body.classList.toggle('light');
+</script>
+<script type="module" src="../src/overlay/app.js"></script>
+</body>
+</html>

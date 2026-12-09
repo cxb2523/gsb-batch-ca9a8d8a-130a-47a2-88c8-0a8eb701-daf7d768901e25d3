@@ -1,0 +1,7 @@
+<!doctype html><html><head><meta charset="utf-8"></head><body style="margin:0;background:url('data:image/svg+xml;utf8,<svg xmlns=%22http://www.w3.org/2000/svg%22/>') ,linear-gradient(160deg,#2a3a6a,#101828)">
+<script>
+fetch('/src/panel/index.html').then(r => r.text()).then(html => {
+  html = html.replace('<head>', '<head><base href="/src/panel/"><script src="/dev/panel-mock.js"></scr' + 'ipt><style>body{width:384px;height:716px;background:linear-gradient(160deg,#27407a,#0e1630)!important}</style>');
+  document.open(); document.write(html); document.close();
+});
+</script></body></html>
