@@ -37,12 +37,24 @@ const send = (win, ch, data) => { if (win && !win.isDestroyed()) win.webContents
 const broadcast = (ch, data) => { for (const { win } of overlays.values()) send(win, ch, data); };
 
 function displayInfo(d) {
+  // The physical-rect mapping must be computed *per display*: dipToScreenRect(null, …) scales the
+  // rect against whichever display the OS picks from the rect itself, so on a mixed-DPI setup a
+  // secondary-monitor window could be converted with the primary display's scale factor (snow offset
+  // on every non-primary screen). Pass the display explicitly; keep the legacy null call as fallback.
+  let phys = null;
+  if (isWin) {
+    try {
+      phys = screen.dipToScreenRect(d, d.bounds);
+    } catch {
+      phys = screen.dipToScreenRect(null, d.bounds);
+    }
+  }
   return {
     id: d.id,
     bounds: d.bounds,
     workArea: d.workArea,
     scaleFactor: d.scaleFactor,
-    phys: isWin ? screen.dipToScreenRect(null, d.bounds) : null,
+    phys,
     primary: d.id === screen.getPrimaryDisplay().id,
   };
 }

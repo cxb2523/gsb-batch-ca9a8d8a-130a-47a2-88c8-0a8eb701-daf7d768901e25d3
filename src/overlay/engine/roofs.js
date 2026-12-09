@@ -5,6 +5,7 @@
 export const CELL = 2.5;          // DIP per column
 const SLOPE = 1.2;                // max stable surface slope (rise / run)
 const EDGE_HOLD = 1.8;            // how much snow clings at the very end of a ledge
+const MAX_PARKED = 48;            // hard cap on hidden-window roof cache (LRU beyond this is freed)
 
 let lumpSeed = 1;
 function makeLumps(n, seed) {
@@ -212,6 +213,24 @@ export class Roof {
       if (h[i] > c) h[i] = c;
     }
   }
+
+  /** release the big typed arrays so a recycled/evicted roof holds no heap after it leaves the cache */
+  dispose() {
+    this.h = new Float32Array(0);
+    this.drop = new Float32Array(0);
+    this.lumps = new Float32Array(0);
+    this.drips = new Float32Array(0);
+    this.flux = new Float32Array(0);
+    if (this.cap) this.cap = new Float32Array(0);
+    this.n = 0;
+    this.w = 0;
+    this.mass = 0;
+    this.peak = 0;
+    this.spillL = 0;
+    this.spillR = 0;
+    this.placed = false;
+    if (this.plow) { this.plow.abort = true; this.plow = null; }
+  }
 }
 
 export class Ledges {
@@ -226,7 +245,13 @@ export class Ledges {
   }
 
   /**
-   * windows: [{id,x,y,w,h,z}] front-to-back. env: { W, H, topLimit, radius, maxWindowSnow, onSpill, onShed }
+   * windows: [{id,x,y,w,h,z}] front-to-back. env: { W, H, topLimit, radius, maxWindowSnow,
+   * maxGroundSnow, onSpill, platform }
+   *
+   * Identity rule: a roof id belongs to exactly one window on exactly one display overlay.
+   * A window that disappears from this overlay is either hidden (macOS Space/minimize: park it,
+   * it may come back on the SAME overlay) or gone for good from this screen (Windows: closed or
+   * dragged to another display: recycle it, so its snow can never resurface on another window).
    */
   sync(windows, dt, env) {
     this.time += dt;
@@ -259,7 +284,11 @@ export class Ledges {
       r.placed = true;
       r.x = win.x; r.y = win.y; r.winH = win.h; r.z = win.z;
       r.depth = 0.02 + Math.min(win.z, 600) * 0.0015;
+      const prevW = r.w;
       r.setGeometry(win.w, Math.min(env.radius, win.w / 4), env.onSpill);
+      // keep an attached plow glued to the resized ledge, even while it is still waiting to enter:
+      // the height-field indices changed under it, so its local anchors must be recomputed
+      if (r.plow && win.w !== prevW) r.plow.reanchor();
       const space = r.y - env.topLimit - 1;
       const maxH = Math.max(0, Math.min(env.maxWindowSnow, space));
       if (maxH < r.maxH - 0.01) r.clampTo(maxH);
@@ -268,21 +297,35 @@ export class Ledges {
       list.push(r);
     }
     for (const [id, r] of this.roofs) {
-      if (!seen.has(id)) {
-        this.roofs.delete(id);
-        if (r.plow) r.plow.abort = true;
-        r.placed = false;
-        this.parked.set(id, r);
+      if (seen.has(id)) continue;
+      this.roofs.delete(id);
+      r.placed = false;
+      if (r.plow) r.plow.abort = true;
+      // On Windows every visible top-level window is enumerated globally; missing == closed or
+      // moved off this display. Keeping its snow would leak it onto a later window that reuses
+      // the native handle, or onto the other monitor. Free it outright.
+      if (env.platform === 'win32') {
+        r.dispose();
+        continue;
       }
+      // macOS: a window can temporarily leave the on-screen list (other Space, minimized) and
+      // return to this same overlay later — park its snow meanwhile.
+      this.parked.set(id, r);
     }
-    // forget windows that have been gone for a long time
-    if (this.parked.size > 64) {
-      for (const [id, r] of this.parked) if (this.time - r.lastSeen > 1800) this.parked.delete(id);
+    // hard LRU bound on the hidden-window cache so long sessions with heavy window churn
+    // (open/close hundreds of windows) cannot accumulate roof arrays without limit
+    if (this.parked.size > MAX_PARKED) {
+      const stale = [...this.parked.entries()]
+        .sort((a, b) => a[1].lastSeen - b[1].lastSeen)
+        .slice(0, this.parked.size - MAX_PARKED);
+      for (const [id, r] of stale) { this.parked.delete(id); r.dispose(); }
     }
     // ground
     const g = this.ground;
     g.x = 0; g.y = env.H; g.z = -1;
+    const prevGW = g.w;
     g.setGeometry(env.W, 0, null);
+    if (g.plow && env.W !== prevGW) g.plow.reanchor();
     g.maxH = env.maxGroundSnow;
     g.clampTo(g.maxH);
     this.list = list;

@@ -12,7 +12,11 @@ let display = null; // { bounds, workArea, scaleFactor, phys }
 function toLocal(x, y) {
   if (native.physical && display.phys) {
     const s = display.phys.width / display.bounds.width;
-    return { x: (x - display.phys.x) / s, y: (y - display.phys.y) / s, s };
+    // a bogus scale must never produce NaN coordinates (that would make ledges drift off-window);
+    // fall back to 1:1 DIP space rather than feeding garbage into the simulation
+    if (Number.isFinite(s) && s > 0) {
+      return { x: (x - display.phys.x) / s, y: (y - display.phys.y) / s, s };
+    }
   }
   return { x: x - display.bounds.x, y: y - display.bounds.y, s: 1 };
 }

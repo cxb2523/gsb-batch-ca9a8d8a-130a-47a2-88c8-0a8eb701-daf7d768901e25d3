@@ -1,5 +1,10 @@
 // The little red snowplow. It pops onto a ledge, drives along it pushing a real heap of snow
 // (mass from the height-field), sprays powder off the blade, shoves the heap over the edge and poofs away.
+//
+// Window-move safety: the plow owns no world coordinates of its own. Every position is expressed as a
+// local x along its roof's height-field, and the roof itself follows the window each frame (Ledges.sync).
+// If the window is resized while the plow is working, reanchor() re-glues the blade to the new ledge
+// geometry, and the final dump always sweeps the FULL span, so a cleared ledge ends at zero snow.
 import { PLOW } from './atlas.js';
 import { CELL } from './roofs.js';
 
@@ -32,11 +37,45 @@ export class Plow {
     this.seed = Math.random() * 100;
     this.load = 0;
     this.tilt = 0;
-    const margin = Math.max(3, roof.radius * 0.6);
-    if (dir > 0) { this.frontLx = margin + LEN * scale; this.endLx = roof.w - 0.5; }
-    else { this.frontLx = roof.w - margin - LEN * scale; this.endLx = 0.5; }
-    this.rearLx = this.frontLx - dir * LEN * scale;
+    this.roofW = roof.w;
+    this.reanchor();
     roof.plow = this;
+  }
+
+  /**
+   * Recompute every local anchor against the roof's CURRENT width/height-field.
+   * Called at construction and whenever the window is resized mid-job. Guarantees the truck can
+   * never straddle the end of a shrunken ledge, and that a grown ledge's new section still gets
+   * swept by the final full-span dump.
+   */
+  reanchor() {
+    const r = this.roof;
+    const margin = Math.max(3, r.radius * 0.6);
+    const truck = LEN * this.s;
+    const driving = this.state === 'drive' || this.state === 'dump';
+    if (this.dir > 0) {
+      this.endLx = r.w - 0.5;
+      if (driving) {
+        // keep the blade where it is, only keep it on the (possibly shrunken) ledge
+        this.frontLx = Math.min(this.frontLx, r.w - 0.5);
+      } else {
+        // start with the rear bumper at the very back so the first columns get swept too
+        this.frontLx = Math.min(margin + truck, r.w - 0.5);
+      }
+    } else {
+      this.endLx = 0.5;
+      if (driving) {
+        this.frontLx = Math.max(0.5, this.frontLx);
+      } else {
+        // start with the rear bumper at the very back (right edge)
+        this.frontLx = Math.max(r.w - margin - truck, 0.5);
+      }
+    }
+    // hard guarantee: even an absurdly narrow resized ledge keeps both anchors inside [0, w],
+    // so every height-field index the truck touches is valid and no snow is addressed off-array
+    this.frontLx = Math.max(0.5, Math.min(r.w - 0.5, this.frontLx));
+    this.rearLx = Math.max(0, Math.min(r.w, this.frontLx - this.dir * truck));
+    this.roofW = r.w;
   }
 
   get bladeH() { return (PLOW.GROUND - PLOW.BLADE_TOP) * this.s; }
@@ -66,8 +105,12 @@ export class Plow {
 
   update(dt, P, ledges) {
     const r = this.roof;
+    // The window may have been resized between frames. Ledges.sync already re-anchors an active
+    // plow, but a waiting/entering plow (active === false) is not touched there, so reconcile here.
+    // Calling reanchor() every frame is cheap and makes the two paths agree unconditionally.
+    if (r.w !== this.roofW) this.reanchor();
     this.time += dt;
-    if (this.abort && this.state !== 'exit') { this.state = 'exit'; this.t = 0.35; }
+    if (this.abort && this.state !== 'exit') { this.state = 'exit'; this.t = 0; }
     switch (this.state) {
       case 'wait':
         this.t += dt;
@@ -109,7 +152,10 @@ export class Plow {
         this.tilt *= Math.exp(-dt * 6);
         this.hop = Math.max(0, Math.sin(this.t * 14) * 1.2 * this.s);
         this.exhaust(dt, P, 1.6);
-        if (this.t > 0.85 || (this.load < 2 && this.t > 0.35)) { this.state = 'exit'; this.t = 0; }
+        if (this.t > 0.85 || (this.load < 2 && this.t > 0.35)) {
+          this.finishClear(P);
+          this.state = 'exit'; this.t = 0;
+        }
         return;
       }
       case 'exit': {
@@ -127,6 +173,27 @@ export class Plow {
       }
       default:
     }
+  }
+
+  /**
+   * Final guarantee at the end of a job: whatever snow still sits anywhere on the ledge (snow that
+   * landed behind the truck, clung to the far end, or survived a resize mid-plow) is scooped across
+   * the whole span and thrown over the dump edge, so a finished plow always leaves the ledge empty.
+   */
+  finishClear(P) {
+    const r = this.roof;
+    if (!r.placed) return;
+    const h = r.h, n = r.n;
+    const dir = this.dir;
+    const edgeX = dir > 0 ? r.w : 0;
+    let m = 0;
+    for (let i = 0; i < n; i++) { m += h[i] * CELL; h[i] = 0; }
+    if (m > 0.01) {
+      const wy = r.baseY(edgeX) - 3;
+      // split into a few chunks so a big sweep still reads as crumbling snow
+      P.clump(r.x + edgeX + dir * 2, wy, dir * (70 + Math.random() * 50), -50 - Math.random() * 50, m, 0);
+    }
+    r.spillL = 0; r.spillR = 0;
   }
 
   exhaust(dt, P, rate) {
@@ -174,11 +241,10 @@ export class Plow {
         }
       }
     }
-    // in dump mode, also push the remaining heap near the edge over it
+    // in dump mode, sweep the FULL span toward the dump edge, not just the columns next to it:
+    // snow that landed behind the truck or at the far end must leave the ledge as well.
     if (dumping) {
-      const reach = Math.max(10, this.bladeH * 2.2);
-      const a = dir > 0 ? r.w - reach : 0, b = dir > 0 ? r.w : reach;
-      const ja = Math.max(0, Math.floor(a / CELL)), jb = Math.min(n - 1, Math.ceil(b / CELL));
+      const ja = 0, jb = n - 1;
       let mm = 0;
       const frac = 1 - Math.exp(-dt * 7);
       for (let j = ja; j <= jb; j++) { const take = h[j] * frac; h[j] -= take; mm += take * CELL; }

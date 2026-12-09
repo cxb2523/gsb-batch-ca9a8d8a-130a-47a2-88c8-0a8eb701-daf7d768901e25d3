@@ -127,7 +127,8 @@ function pickDir(r) {
 function triggerPlows(manual) {
   const busy = new Set(plows.map((p) => p.roof));
   const cands = ledges.list
-    .filter((r) => !busy.has(r) && r.maxH >= 2.5 && r.w > 150 && (manual || r.mass > 60) && visibleFraction(r) > 0.25)
+    .filter((r) => !busy.has(r) && r.maxH >= 2.5 && r.w > 150 && r.peak > 0.5
+      && (manual || r.mass > 60) && visibleFraction(r) > 0.25)
     .sort((a, b) => a.z - b.z)
     .slice(0, 8);
   let delay = 0.15;
@@ -138,7 +139,7 @@ function triggerPlows(manual) {
     delay += rand(0.35, 0.7);
   }
   const g = ledges.ground;
-  if (!busy.has(g) && (manual || g.mass > 400)) {
+  if (!busy.has(g) && g.peak > 0.5 && (manual || g.mass > 400)) {
     const scale = Math.min(3.4, Math.max(1.3, (g.peak || 0) / 17));
     plows.push(new Plow(g, { dir: Math.random() < 0.5 ? 1 : -1, scale, delay: delay + 0.2, speed: 170 + 45 * scale }));
   }
@@ -216,6 +217,7 @@ function step(dt) {
     radius: api.platform === 'win32' ? 8 : 12,
     maxWindowSnow: maxWindow,
     maxGroundSnow: maxGround,
+    platform: api.platform,
     onSpill: spill,
   });
 
