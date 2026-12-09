@@ -34,9 +34,24 @@ node tools/run.mjs --mode try --out out/try --from finale --to finale
 # the real take
 node tools/run.mjs --mode rec --out out/rec --dsf 1.4 --audiolen 300
 python3 tools/assemble.py out/rec out/film.mp4 "Film title"
+
+# the same film in two segments, joined into one continuous file
+node tools/run.mjs --mode rec --out out/seg1 --from title  --to collect --ck out/ck
+node tools/run.mjs --mode rec --out out/seg2 --from journal --to end     --ck out/ck
+python3 tools/stitch.py out/film.mp4 "Film title" out/seg1 out/seg2
 ```
 
-`run.mjs` options: `--mode try|rec`, `--out DIR`, `--dsf N` (device scale, 1.4 renders 2688x1512), `--from CHAPTER`, `--to CHAPTER`, `--every SECONDS` (try-mode still interval), `--audiolen SECONDS` (offline audio length), `--crf N`, `--max FRAMES`.
+`run.mjs` options: `--mode try|rec`, `--out DIR`, `--dsf N` (device scale, 1.4 renders 2688x1512), `--from CHAPTER`, `--to CHAPTER`, `--every SECONDS` (try-mode still interval), `--audiolen SECONDS` (offline audio length), `--crf N`, `--max FRAMES`, `--ck DIR` (checkpoint dir, default `<out>/checkpoints`).
+
+## Segmented and resumed recording
+
+You do not have to record the film in one take. Any chapter can be the start (`--from`) or the end (`--to`) of a run, and any number of segment recordings can be stitched into one continuous, A/V-aligned film.
+
+- **Checkpoints.** At the end of every chapter the recorder saves a world-state checkpoint to the `--ck` dir (`<chapter>.json`): read catalogue entries, collected items, seed states, player and ship position, space state, and the position in the seeded random sequence. Point every segment at the same `--ck` dir.
+- **Resume.** A run with `--from X` restores the checkpoint written at the end of the chapter before `X`, so the segment starts from the exact world progress the previous segment ended with — shared progress is neither lost nor counted twice. If no checkpoint exists (e.g. the first segment started mid-film), the scenario's `PREP` fallback rebuilds an approximate state and the run log says so.
+- **Determinism.** The virtual clock, the seeded `Math.random` and the restored checkpoint make a segment reproducible: the same segment recorded twice produces identical captured frame counts, segment boundaries and event timestamps (compare the two `edl.json` files). Async GPU work (loading screens) is the known exception — cut it, don't capture it.
+- **Interruption.** If a run is interrupted or fails, it still writes `edl.json` with `complete: false` for the frames captured so far. Left-over chrome processes (verified by pid file + command-line marker, never killed by name), the temp `chrome-profile` dir and the in-page audio render are cleaned up on exit and at the start of the next run, so repeated interrupt/resume cycles do not accumulate processes, disk or memory. `stitch.py` refuses incomplete segments — re-record that segment; its checkpoint input is still valid.
+- **Records.** Every run leaves `edl.json` (captured frame spans with start frame `f0` and virtual time `v0`, plus the event log) and `run.log`. `stitch.py` writes `<film>.edl.json` with the global segment list and event timeline of the joined film, and verifies that each segment's video frame count matches its edit list exactly.
 
 ## Adapting it to another page
 
@@ -49,9 +64,10 @@ Write your own `scenario.js` that defines `window.__film(from, to)` as a generat
 | `tools/inject.js` | virtual clock, step-locked audio, seeded `Math.random` |
 | `tools/lib.js` | frame-locked director helpers |
 | `tools/scenario.js` | the Lantern Shallows film script (12 chapters) |
-| `tools/run.mjs` | try and rec modes, ffmpeg pipe, edit list |
+| `tools/run.mjs` | try and rec modes, ffmpeg pipe, edit list, checkpoints, stale-process cleanup |
 | `tools/cdp.mjs` | headless Chrome launcher, static server, CDP client |
-| `tools/assemble.py` | audio cut, level, mux |
+| `tools/assemble.py` | audio cut, level, mux for a single recording |
+| `tools/stitch.py` | joins several segment recordings into one continuous film + global record |
 | `tools/contact_sheet.py` | contact sheets from try-mode stills |
 | `tools/ev.mjs`, `probe.mjs`, `q*.js`, `realtime.mjs`, `shiptest.mjs` | diagnostics used while building (introspection, real-time comparison, lighting tests) |
 

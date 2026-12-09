@@ -8,7 +8,7 @@
   const easeIO = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
   const G = () => window.__game;
   const P = () => G().player;
-  const D = (window.__dir = { gen: null, capOn: false, shotReq: null, done: false, f: 0, chapter: '', events: [], gaze: { mode: 'off', k: 5 }, walkCmd: null, cutReq: false });
+  const D = (window.__dir = { gen: null, capOn: false, shotReq: null, done: false, f: 0, chapter: '', events: [], ckpts: [], gaze: { mode: 'off', k: 5 }, walkCmd: null, cutReq: false });
 
   const kd = (key, code) => window.dispatchEvent(new KeyboardEvent('keydown', { key, code, bubbles: true, cancelable: true }));
   const ku = (key, code) => window.dispatchEvent(new KeyboardEvent('keyup', { key, code, bubbles: true }));
@@ -18,6 +18,9 @@
   D.up = (k) => ku(...KEYS[k]);
   D.tap = function* (k, hold = 0.08) { D.down(k); yield* D.wait(hold); D.up(k); };
   D.log = (m) => D.events.push({ f: D.f, t: +(D.f / FPS).toFixed(2), m });
+  // world-state checkpoints: the scenario pushes one at each chapter end, the node side drains and persists them
+  D.checkpoint = (name) => { if (window.__ckptSnapshot) D.ckpts.push({ name, snap: window.__ckptSnapshot() }); };
+  D.drainCk = () => { const c = D.ckpts; D.ckpts = []; return c; };
 
   D.cap = (on) => { D.capOn = !!on; };
   D.shot = (name) => { D.shotReq = name; };
@@ -152,7 +155,7 @@
   D.project = (v) => { const c = G().camera; const p = v.clone().project(c); return { x: (p.x * 0.5 + 0.5) * innerWidth, y: (0.5 - p.y * 0.5) * innerHeight, z: p.z }; };
 
   // ---- frame driver (called by the node side) ----
-  D.start = (genFn) => { D.gen = genFn(); D.done = false; };
+  D.start = (genFn) => { D.gen = genFn(); D.done = false; D.f = 0; D.events = []; D.ckpts = []; D.chapter = ''; D.capOn = false; D.walkCmd = null; D.shotReq = null; D.gaze = { mode: 'off', k: 5 }; };
   D.frame = async () => {
     if (D.done) return { done: true };
     const r = D.gen.next();

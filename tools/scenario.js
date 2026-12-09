@@ -9,6 +9,46 @@
   const markAllRead = () => { const R = G().game; for (const id of SPECIES) { R.found.set(id, { thumb: null }); R.collected.add(id); } R.ui.catalogue(R); };
   const teleport = (x, z, yaw, pitch = 0.05) => { const p = P(); const y = Math.max(G().world.heightAt(x, z), -0.42) + 1.68; p.pos.set(x, y, z); p.eye = y; p.moved = 100; p.yaw = yaw; p.pitch = pitch; };
 
+  // ---------- world-state checkpoints (resume a later segment from the true progress, not a guess) ----------
+  const v3 = (v) => ({ x: v.x, y: v.y, z: v.z });
+  window.__ckptSnapshot = () => {
+    const g = G(), R = g.game, p = P();
+    const ck = {
+      v: 1,
+      rng: window.__rngState ? window.__rngState() : null,   // continue the exact random sequence
+      state: g.state,
+      player: { pos: v3(p.pos), eye: p.eye, yaw: p.yaw, pitch: p.pitch, moved: p.moved },
+      found: [...R.found.keys()],
+      collected: [...R.collected],
+      seeds: (R.seeds || []).map((s) => !!s.done),
+      voyage: g.voyage && g.voyage.at ? { at: v3(g.voyage.at) } : null,
+      space: g.state === 'space' && g.space ? { pos: v3(g.space.pos), wantYaw: g.space.wantYaw, wantPitch: g.space.wantPitch, speed: g.space.speed } : null,
+    };
+    return ck;
+  };
+  // immediate part of a restore; if the checkpoint was taken in space, the launch is asynchronous and
+  // __ckptApplySpace finishes the job once the game reports state 'space'
+  window.__ckptRestore = (ck) => {
+    if (!ck || ck.v !== 1) throw new Error('bad checkpoint');
+    const g = G(), R = g.game, p = P();
+    if (ck.rng != null && window.__rngSet) window.__rngSet(ck.rng);
+    R.found.clear(); for (const id of ck.found || []) R.found.set(id, { thumb: null });
+    R.collected.clear(); for (const id of ck.collected || []) R.collected.add(id);
+    (R.seeds || []).forEach((s, i) => { const done = !!(ck.seeds && ck.seeds[i]); s.done = done; if (done && s.sprite) s.sprite.visible = false; });
+    if (ck.voyage && g.voyage) { const a = ck.voyage.at; if (g.voyage.at && g.voyage.at.set) g.voyage.at.set(a.x, a.y, a.z); else g.voyage.at = { ...a }; }
+    p.pos.set(ck.player.pos.x, ck.player.pos.y, ck.player.pos.z);
+    p.eye = ck.player.eye; p.yaw = ck.player.yaw; p.pitch = ck.player.pitch; p.moved = ck.player.moved ?? 100;
+    if (R.ui && R.ui.catalogue) R.ui.catalogue(R);
+    if (ck.state === 'space' && g.state !== 'space' && g.voyage && g.voyage.launch) { window.__ckptSpacePending = ck.space || {}; g.voyage.launch(); }
+  };
+  window.__ckptApplySpace = (sp) => {
+    const S = G().space; if (!S || !sp) return;
+    if (sp.pos && S.pos && S.pos.set) S.pos.set(sp.pos.x, sp.pos.y, sp.pos.z);
+    if (sp.wantYaw != null) S.wantYaw = sp.wantYaw;
+    if (sp.wantPitch != null) S.wantPitch = sp.wantPitch;
+    if (sp.speed != null) S.speed = sp.speed;
+  };
+
   // black overlay for the last second
   let fadeEl = null;
   const fade = (a) => { if (!fadeEl) { fadeEl = document.createElement('div'); fadeEl.style.cssText = 'position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;z-index:99999'; document.body.appendChild(fadeEl); } fadeEl.style.opacity = String(a); };
@@ -238,6 +278,7 @@
   }
 
   const CHAPTERS = [['title', title], ['look', look], ['sense', sense], ['scan', scanAll], ['collect', collect], ['journal', journal], ['pause', pause], ['photo', photo], ['takeoff', takeoff], ['space', space], ['land', land], ['finale', finale]];
+  window.__CHAPTER_ORDER = CHAPTERS.map((c) => c[0]);
   const PREP = {
     look: () => { }, sense: () => { }, scan: () => { }, collect: () => { },
     journal: () => markAllRead(), pause: () => markAllRead(), photo: () => markAllRead(),
@@ -249,12 +290,26 @@
 
   window.__film = function* (from = 'title', to = 'end') {
     let go = from === 'title';
-    if (!go) { D.click('b-begin'); yield* D.wait(3.0); if (PREP[from]) PREP[from](); yield* D.wait(0.5); }
+    if (!go) {
+      D.click('b-begin'); yield* D.wait(3.0);
+      if (window.__ckpt) {
+        // resume from the recorded world state of the previous segment, not a rebuilt guess
+        const ck = window.__ckpt; window.__ckpt = null;
+        window.__ckptRestore(ck);
+        if (ck.state === 'space') { yield* D.until(() => D.state() === 'space', 90, 'space restore'); window.__ckptApplySpace(window.__ckptSpacePending || ck.space); window.__ckptSpacePending = null; }
+        D.log('checkpoint restored');
+      } else {
+        D.log('no checkpoint for ' + from + ', PREP fallback');
+        if (PREP[from]) PREP[from]();
+      }
+      yield* D.wait(0.5);
+    }
     for (const [name, fn] of CHAPTERS) {
       if (name === from) go = true;
       if (!go) continue;
       D.cap(true);
       yield* fn();
+      D.checkpoint(name);            // world state at the end of this chapter, for a later --from
       if (name === to) break;
     }
     D.cap(false);
