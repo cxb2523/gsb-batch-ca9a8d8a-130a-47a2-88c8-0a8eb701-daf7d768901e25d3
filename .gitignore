@@ -1,0 +1,13 @@
+node_modules/
+dist/
+dist-electron/
+.env
+.env.local
+.DS_Store
+*.log
+
+# UI
+ui/node_modules/
+ui/dist/
+ui/.env
+ui/.env.local
