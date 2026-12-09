@@ -18,15 +18,20 @@
  *
  * System 6 owns the wind and publishes it three ways: `wind` (live), `windAt(t)`
  * (analytic) and `gusts(from, to)` (the schedule). The obvious wiring is to read
- * `wind` every frame, and for a human walking around that is exactly right and
- * exactly what happens.
+ * the audio clock every frame — and it is wrong here, because the audio clock
+ * is a wall clock: it runs while the render loop is paused, and it knows
+ * nothing about `walkTo`. The weather clock therefore belongs to this file and
+ * advances by the frame's dt, evaluated against the mirrored schedule, so a
+ * pause holds it and a teleport's placement survives the next step. While the
+ * loop runs, dt sums to real time and the two clocks say the same thing.
  *
- * It cannot be the whole story, because the capture harness requires that two
- * `walkTo(46)` calls produce identical pixels, and the live wind is a function
- * of the audio clock. Sampling `windAt` at a virtual time does not fix it
- * either: the gust schedule is a *stream*, generated forward on demand and
- * pruned behind, so the same past instant does not answer the same way twice
- * once thirty-two gusts have been dropped off the front.
+ * The live clock cannot be the whole story in any case, because the capture
+ * harness requires that two `walkTo(46)` calls produce identical pixels, and
+ * the live wind is a function of the audio clock. Sampling `windAt` at a
+ * virtual time does not fix it either: the gust schedule is a *stream*,
+ * generated forward on demand and pruned behind, so the same past instant does
+ * not answer the same way twice once thirty-two gusts have been dropped off
+ * the front.
  *
  * So this file keeps its own append-only mirror of System 6's gust schedule,
  * forced out to a fixed horizon at construction and extended as the audio
@@ -81,7 +86,7 @@ class Wind {
        Anchoring at zero costs nothing: System 6's gust schedule is a seeded
        PRNG walked forward from t=0, so `gusts()` over a fixed absolute window
        returns the same gusts on every load. The live path is unaffected — it
-       reads `audio.time` per frame in update(). */
+       advances the same clock by the frame's dt in update(). */
     this.t0 = 0;
 
     /* Force the capture window out now, once.
@@ -1934,8 +1939,21 @@ export function buildAtmosphere({ scene, camera, renderer, terrain, path, sun, a
     update(dt, moving) {
       if (frozen && !moving) return;
       frozen = false;
-      let now = clock + dt;
-      try { const t = audio.time; if (typeof t === 'number' && t > 0) now = t; } catch (e) {}
+      /* The clock advances by the frame's own dt and by nothing else. It used
+         to snap to `audio.time` every frame, which made the weather a function
+         of the AudioContext's wall clock and broke every placement this system
+         is asked to hold. A pause stops the render loop but not the audio
+         context, so the first frame after a resume jumped the weather forward
+         by the whole paused interval — dust, saltation and shimmer phase all
+         teleporting at once. And a setWalk's deliberate placement survived
+         exactly until the player took a step, when the snap threw it away and
+         put back whatever the wall clock happened to be doing.
+         Advancing by dt keeps the clock continuous across pause and across
+         setWalk, which is the whole point of both. It cannot drift from the
+         audio in human play, either: the loop's dt sums to real time while it
+         runs, and the only thing that stops it — a pause — is a harness
+         operation no player can perform. */
+      const now = clock + dt;
       wind.pump(now);
       setClock(now);
     },

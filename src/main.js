@@ -482,7 +482,15 @@ const post = createPost({ renderer, camera, atmo, sun });
  */
 const perf = createPerf({
   renderer, scene, camera, atmo, post, sun, sunNear,
-  onResize() { syncViewport(); maskRT = null; },
+  onResize() {
+    syncViewport();
+    /* A render target is not collected by dropping the reference: its texture
+       and framebuffer stay allocated until dispose() runs. The governor calls
+       this on every render-scale step, so nulling the target here leaked one
+       mask buffer per downshift after any probe() — a slow, unbounded GPU
+       memory growth across repeated tier changes. */
+    if (maskRT) { maskRT.dispose(); maskRT = null; }
+  },
 });
 
 /* ── first-person controls (human only; never touched by walkTo) ───────── */
